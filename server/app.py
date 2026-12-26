@@ -7,6 +7,7 @@
 import concurrent.futures
 import json
 import os
+import re
 import socket
 import sys
 import threading
@@ -154,12 +155,40 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):  # 静音访问日志
         pass
 
+    def _cors(self):
+        """允许本机/局域网来源跨域调用（例如右侧预览面板静态打开的页面连本机后端）。
+        只放行 localhost / 127.0.0.1 / file://(null) / 私有网段，公网网页一律不给头。"""
+        o = self.headers.get("Origin")
+        if not o:
+            return
+        ok = (
+            o == "null"
+            or o.startswith("file://")
+            or o.startswith("http://localhost")
+            or o.startswith("https://localhost")
+            or o.startswith("http://127.0.0.1")
+            or re.match(r"^https?://(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)", o) is not None
+        )
+        if ok:
+            self.send_header("Access-Control-Allow-Origin", o)
+            self.send_header("Vary", "Origin")
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type")
+            self.send_header("Access-Control-Max-Age", "600")
+
+    def do_OPTIONS(self):
+        self.send_response(204)
+        self._cors()
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
     def _json(self, obj, status=200):
         body = json.dumps(obj, ensure_ascii=False).encode()
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
+        self._cors()
         self.end_headers()
         self.wfile.write(body)
 
@@ -169,6 +198,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-cache")
+        self._cors()
         self.end_headers()
         self.wfile.write(data)
 
