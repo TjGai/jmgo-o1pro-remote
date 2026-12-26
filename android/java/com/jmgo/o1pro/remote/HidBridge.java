@@ -39,6 +39,9 @@ public class HidBridge {
     private volatile boolean registered = false;
     private volatile String lastMsg = "";
     private boolean inited = false;
+    private boolean pendingSetup = false;   // 等权限授予后自动继续「发起连接」
+    private boolean renamed = false;        // 是否已把本机蓝牙名临时改成「坚果遥控器」
+    private String origName = null;
 
     // 原装遥控器 HID Report Descriptor（131 字节，从投影仪 /sys/.../report_descriptor 读出）
     // Report 1：键盘 8 字节数组（modifier + 6 key usage）
@@ -119,37 +122,77 @@ public class HidBridge {
     public void init() {
         ui.post(new Runnable() {
             public void run() {
-                ensurePermission();
+                if (!hasPerms()) { ensurePermission(); return; }
                 startHid();
             }
         });
     }
 
-    /** 点右上角「蓝牙连接」：申请权限 + 打开蓝牙 + 让本机可被发现，等投影仪来配对 */
+    /**
+     * 点右上角「蓝牙连接」：申请权限 + 打开蓝牙 + 注册 HID + 让本机可被发现。
+     * 注意方向：手机当「蓝牙外设（遥控器）」，必须由投影仪来搜索并连接手机；
+     * 不能用手机系统蓝牙去连投影仪（那只会连成播放设备，发不了按键）。
+     */
     @JavascriptInterface
     public void openBluetoothSetup() {
         ui.post(new Runnable() {
             public void run() {
                 lastMsg = "";
-                ensurePermission();
-                startHid();
-                if (adapter != null && !adapter.isEnabled()) {
-                    try {
-                        act.startActivity(new Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE));
-                    } catch (Exception e) {
-                        lastMsg = "请先打开手机蓝牙";
-                    }
-                }
-                try {
-                    Intent d = new Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE);
-                    d.putExtra(BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION, 300);
-                    act.startActivity(d);
-                    lastMsg = "请在投影仪「蓝牙设置」里搜索并连接本机（显示为手机名）";
-                } catch (Exception e) {
-                    lastMsg = "无法打开可被发现，请到系统蓝牙设置里手动配对";
-                }
+                if (!hasPerms()) { pendingSetup = true; ensurePermission(); return; }
+                doSetup();
             }
         });
+    }
+
+    /** 权限弹窗结果回来：授权通过则继续初始化 / 继续发起连接 */
+    public void onPermissionsResult(int requestCode) {
+        if (requestCode != 1001) return;
+        ui.post(new Runnable() {
+            public void run() {
+                if (!hasPerms()) {
+                    pendingSetup = false;
+                    lastMsg = "未授予「附近设备」权限，蓝牙不可用";
+                    return;
+                }
+                if (pendingSetup) { pendingSetup = false; doSetup(); } else { startHid(); }
+            }
+        });
+    }
+
+    /** App 退出时恢复手机原来的蓝牙名称 */
+    public void release() {
+        ui.post(new Runnable() {
+            public void run() {
+                try {
+                    if (renamed && adapter != null && origName != null) {
+                        adapter.setName(origName);
+                        act.getSharedPreferences("jmgo", Activity.MODE_PRIVATE).edit().remove("orig_bt_name").apply();
+                    }
+                } catch (Exception ignored) {}
+                renamed = false;
+            }
+        });
+    }
+
+    private void doSetup() {
+        startHid();
+        if (adapter == null) { lastMsg = "本机没有蓝牙适配器"; return; }
+        if (!adapter.isEnabled()) {
+            try {
+                act.startActivity(new Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE));
+            } catch (Exception e) {
+                lastMsg = "请先打开手机蓝牙";
+                return;
+            }
+        }
+        try {
+            Intent d = new Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE);
+            d.putExtra(BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION, 300);
+            act.startActivity(d);
+            lastMsg = "已就绪：请在投影仪「设置 → 蓝牙」里搜索「坚果遥控器」并连接";
+        } catch (Exception e) {
+            lastMsg = "无法打开可被发现，请到系统蓝牙设置里手动开启";
+        }
     }
 
     /** JS 发送按键：name 与网页版 data-key 一致 */
@@ -189,6 +232,7 @@ public class HidBridge {
             o.put("registered", registered);
             o.put("connected", d != null);
             o.put("peer", d != null && d.getName() != null ? d.getName() : "");
+            o.put("name", adapter != null ? String.valueOf(adapter.getName()) : "");
             o.put("msg", lastMsg);
         } catch (Exception ignored) {}
         return o.toString();
@@ -210,21 +254,36 @@ public class HidBridge {
 
     // ---------- 内部 ----------
 
+    private boolean hasPerms() {
+        if (Build.VERSION.SDK_INT < 31) return true;
+        return act.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED;
+    }
+
     private void ensurePermission() {
-        if (Build.VERSION.SDK_INT >= 31) {
-            if (act.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
-                act.requestPermissions(new String[]{
-                        Manifest.permission.BLUETOOTH_CONNECT,
-                        Manifest.permission.BLUETOOTH_ADVERTISE}, 1001);
-            }
+        if (Build.VERSION.SDK_INT >= 31 && !hasPerms()) {
+            act.requestPermissions(new String[]{
+                    Manifest.permission.BLUETOOTH_CONNECT,
+                    Manifest.permission.BLUETOOTH_ADVERTISE}, 1001);
         }
+    }
+
+    /** HID 就绪后把手机蓝牙名临时改成「坚果遥控器」，方便在投影仪的搜索列表里一眼认出 */
+    private void renameAdapter() {
+        if (adapter == null || renamed) return;
+        try {
+            origName = adapter.getName();
+            if (origName == null || "坚果遥控器".equals(origName)) return;
+            act.getSharedPreferences("jmgo", Activity.MODE_PRIVATE).edit().putString("orig_bt_name", origName).apply();
+            renamed = adapter.setName("坚果遥控器");
+        } catch (Exception ignored) {}
     }
 
     private void startHid() {
         if (inited) return;
-        inited = true;
+        if (!hasPerms()) return;
         adapter = BluetoothAdapter.getDefaultAdapter();
         if (adapter == null) { lastMsg = "本机没有蓝牙适配器"; return; }
+        inited = true;
         adapter.getProfileProxy(act, new BluetoothProfile.ServiceListener() {
             public void onServiceConnected(int profile, BluetoothProfile proxy) {
                 if (profile == BluetoothProfile.HID_DEVICE) {
@@ -268,7 +327,8 @@ public class HidBridge {
         public void onAppStatusChanged(BluetoothDevice pluggedDevice, boolean isRegistered) {
             registered = isRegistered;
             if (isRegistered) {
-                lastMsg = "蓝牙 HID 已就绪，等投影仪来连接";
+                renameAdapter();
+                lastMsg = "已就绪：请在投影仪「设置 → 蓝牙」里搜索「坚果遥控器」并连接";
                 if (pluggedDevice != null) peer = pluggedDevice;
                 try {
                     List<BluetoothDevice> devs = hid != null ? hid.getConnectedDevices() : null;

@@ -50,7 +50,14 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (bridge != null) bridge.onPermissionsResult(requestCode);
+    }
+
+    @Override
     protected void onDestroy() {
+        if (bridge != null) bridge.release();
         if (web != null) {
             web.removeJavascriptInterface("AndroidRemote");
             web.destroy();
