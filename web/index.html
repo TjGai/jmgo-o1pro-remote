@@ -45,12 +45,14 @@
   button:disabled{opacity:.35}
   svg{display:block;pointer-events:none}
 
-  /* 顶部：模式切换 + 语音 */
-  .top{display:flex;flex-direction:column;align-items:center;gap:12px}
+  /* 顶部：模式切换（带文字标签）+ 语音 */
+  .top{display:flex;flex-direction:column;align-items:center;gap:10px}
+  .mode-wrap{display:flex;flex-direction:column;align-items:center;gap:7px}
   .round{width:62px;height:62px;border-radius:50%;display:flex;align-items:center;justify-content:center;
     background:radial-gradient(circle at 35% 30%,#232730,#0d0f13 70%);box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 3px 8px rgba(0,0,0,.45)}
-  .mode{width:62px;height:62px;border-radius:50%;position:relative}
-  .mode small{position:absolute;left:50%;bottom:-15px;transform:translateX(-50%);font-size:10px;color:var(--sub);white-space:nowrap}
+  .mode{width:62px;height:62px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+    background:radial-gradient(circle at 35% 30%,#232730,#0d0f13 70%);box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 3px 8px rgba(0,0,0,.45)}
+  .mode-label{font-size:11px;line-height:1;color:var(--sub);letter-spacing:.5px;white-space:nowrap}
 
   /* 方向键 */
   .dpad{position:relative;width:224px;height:224px;border-radius:50%;margin-top:6px;
@@ -70,6 +72,7 @@
   /* 返回 / 主页 / 菜单 */
   .row{display:grid;grid-template-columns:repeat(3,60px);gap:24px;justify-content:center}
   .row .round{width:60px;height:60px}
+  .row .home{margin-top:6px}   /* 原装主页键位置比左右两颗略低 */
 
   /* 设置 / 音量摇杆 / 快捷菜单 */
   .row-vol{display:grid;grid-template-columns:60px auto 60px;gap:22px;align-items:center;justify-content:center;margin-top:2px}
@@ -79,13 +82,13 @@
   .vol button:first-child{border-bottom:1px solid #2a2e37}
   .vol button:active,.vol button.pressed{background:rgba(61,123,253,.32)!important;transform:none}
 
-  /* 右侧边：调焦（贴着机身右缘，像实体侧面键） */
-  .side-focus{position:absolute;right:-19px;top:150px;display:flex;flex-direction:column;gap:8px}
-  .side-focus button{width:46px;height:84px;border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+  /* 右侧边：调焦（贴着机身右缘偏上，像实体侧面键，只有 + / − 不带汉字） */
+  .side-focus{position:absolute;right:-18px;top:78px;display:flex;flex-direction:column;gap:4px}
+  .side-focus button{width:42px;height:64px;border-radius:16px;display:flex;align-items:center;justify-content:center;
     background:linear-gradient(180deg,#2a2e37,#14171c);border:1px solid #4a4f5b;
-    box-shadow:4px 3px 10px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.12);font-size:11px;color:#cfd5e1}
-  .side-focus b{font-size:19px;font-weight:600;line-height:1}
-  .side-tag{position:absolute;right:-19px;top:118px;width:46px;text-align:center;font-size:10px;color:var(--sub)}
+    box-shadow:4px 3px 10px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.12);color:#dfe4ee}
+  .side-focus b{font-size:22px;font-weight:500;line-height:1}
+  .side-tag{position:absolute;right:16px;top:56px;font-size:11px;letter-spacing:1px;color:var(--sub)}
 
   .hint{max-width:400px;text-align:center;font-size:12px;line-height:1.7;color:var(--sub);padding:0 8px}
 </style>
@@ -100,13 +103,15 @@
   <div class="phone">
     <!-- 顶部：模式切换（短按切主题 / 长按弹关机确认）+ 语音 -->
     <div class="top">
-      <button class="mode" id="modeBtn" aria-label="模式切换">
-        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#e8ecf4" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M4 12a8 8 0 0 1 13.7-5.6"/><path d="M20 12a8 8 0 0 1-13.7 5.6"/>
-          <path d="M17.8 3.2v3.4h-3.4"/><path d="M6.2 20.8v-3.4h3.4"/>
-        </svg>
-        <small>模式切换</small>
-      </button>
+      <div class="mode-wrap">
+        <button class="mode" id="modeBtn" aria-label="模式切换/关机">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none">
+            <circle cx="10" cy="12" r="5" fill="#e8ecf4"/>
+            <circle cx="14" cy="12" r="5" stroke="#e8ecf4" stroke-width="1.9"/>
+          </svg>
+        </button>
+        <span class="mode-label">模式切换/关机</span>
+      </div>
       <button class="round" data-key="voice" aria-label="语音">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#e8ecf4" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
           <rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/>
@@ -131,12 +136,12 @@
       </button>
     </div>
 
-    <!-- 返回 / 主页 / 菜单 -->
+    <!-- 返回 / 主页（原装位置略低居中）/ 菜单 -->
     <div class="row">
       <button class="round" data-key="back" aria-label="返回">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#e8ecf4" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 7L4 12l5 5"/><path d="M4 12h10a5 5 0 0 1 0 10h-1"/></svg>
       </button>
-      <button class="round" data-key="home" aria-label="主页">
+      <button class="round home" data-key="home" aria-label="主页">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#e8ecf4" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11l8-7 8 7"/><path d="M6 10v9h12v-9"/></svg>
       </button>
       <button class="round" data-key="menu" aria-label="菜单">
@@ -147,26 +152,26 @@
     <!-- 设置 / 音量摇杆 / 快捷菜单 -->
     <div class="row-vol">
       <button class="round" data-key="settings" aria-label="设置">
-        <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="#e8ecf4" stroke-width="1.9" stroke-linecap="round"><path d="M4 8h16M4 16h16"/><circle cx="9" cy="8" r="2.2" fill="#111318"/><circle cx="15" cy="16" r="2.2" fill="#111318"/></svg>
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#e8ecf4" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9h13.5"/><path d="M15.2 5.6L18.8 9L15.2 12.4"/><path d="M5 15.5h13.5"/></svg>
       </button>
       <div class="vol" aria-label="音量">
         <button data-repeat="vol_up" aria-label="音量加">+</button>
         <button data-repeat="vol_down" aria-label="音量减">−</button>
       </div>
       <button class="round" data-key="quick" aria-label="快捷菜单">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#e8ecf4" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 3v2.2M12 18.8V21M3 12h2.2M18.8 12H21M5.6 5.6l1.6 1.6M16.8 16.8l1.6 1.6M18.4 5.6l-1.6 1.6M7.2 16.8l-1.6 1.6"/></svg>
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#e8ecf4" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 8V3.4M12 16v4.6M8 12H3.4M16 12h4.6M9.2 9.2L5.8 5.8M14.8 14.8l3.4 3.4M14.8 9.2l3.4-3.4M9.2 14.8l-3.4 3.4"/></svg>
       </button>
     </div>
 
-    <!-- 右侧边：调焦 + / − -->
+    <!-- 右侧边：调焦 + / −（原装为机身右侧偏上的长条侧键） -->
     <div class="side-tag">调焦</div>
     <div class="side-focus">
-      <button data-repeat="focus_up" aria-label="调焦加"><b>+</b>焦</button>
-      <button data-repeat="focus_down" aria-label="调焦减"><b>−</b>焦</button>
+      <button data-repeat="focus_up" aria-label="调焦加"><b>+</b></button>
+      <button data-repeat="focus_down" aria-label="调焦减"><b>−</b></button>
     </div>
   </div>
 
-  <p class="hint">布局照原装遥控器：顶部「模式切换」短按切主题、长按 0.8 秒弹关机确认；<br>右侧边条是调焦键，音量和调焦都支持按住连发。</p>
+  <p class="hint">布局照原装遥控器：顶部「模式切换/关机」短按切主题、长按 0.8 秒弹关机确认；<br>右侧边条是调焦键（+ / −），音量和调焦都支持按住连发。</p>
 </div>
 <div id="toast" class="toast"></div>
 
