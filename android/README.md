@@ -23,12 +23,12 @@ android/
 ## 原理
 
 - 手机用系统 `BluetoothHidDevice`（API 28+，安卓 9 及以上）把自己注册成蓝牙 HID 外设。
-- Report Descriptor 在原装遥控器 133 字节基础上增加 **Button 页（Report 3，共 156 字节）**：
+- Report Descriptor（156 字节，含已证伪的 Button 页 Report 3，仅留作调试）：
   - Report 1：键盘 8 字节数组（方向/确定/返回等）
-  - Report 2：Consumer 32 位位图（主页/菜单/音量±等标准键）
-  - Report 3：Button 页 8 位位图（按钮 1~8）
+  - Report 2：Consumer 32 位位图（主页/菜单/音量± **以及 0x84/0xBD/0xBE/0xBF/0xC1 厂商键**）
+  - Report 3：Button 页 8 位位图（按钮 1~8）—— **实测无效**：投影仪只收到 195~202，从未出现 601/602/605/608/704
   - Report 0x5A：厂商自定义 255 字节（原装遥控器的语音音频流，App 未用）
-- **为什么必须加 Button 页**：投影仪 `/system/usr/keylayout/Generic.kl` 把 Linux 键号 255~261 映射成坚果自定义键（`MIC_KEY / FOUCS_POSITIVE / FOUCS_REVERSE / CUSTOM_KEY / FAST_MENU / CUSTOM_KEY`），对应实测 keyCode 601/602/605/608/704；而内核 `hid-input` 只有 Button 页（Usage Page 0x09）的按钮 1~6 才会映射成 BTN_0..BTN_5 = 256..261。原来的 Consumer 页 usage 怎么换都到不了这些键号，所以设置/快捷菜单/调焦±/模式切换一直无效。详见 `docs/06-按键抓取.md` 第六轮。
+- **v1.0.0 的 Button 页结论是错的**：第七轮 logcat 实测，投影仪收到的 Button 1~8 = keyCode 195~202（`BTN_1..BTN_9 → KEYCODE_BUTTON_1..9`，多数又被 fallback 成 23 确定），从无厂商键。正确的是 **Consumer 页 Report 2 位图**：`0x84→601 调焦+`、`0xBD→602 调焦−`、`0xBE→605 设置`、`0xBF→608 快捷菜单`（均为录入面板逐格试发的实测结果）；704 模式切换的 consumer usage 待定，暂用 0xC1。
 
 ## 构建
 
@@ -36,7 +36,7 @@ android/
 
 ```bash
 bash android/build.sh
-# 产物：android/build/JMGO-Remote-Android.apk（约 41 KB，v1.0.0-debug）
+# 产物：android/build/JMGO-Remote-Android.apk（约 41 KB，v1.1.0-debug）
 ```
 
 `*.apk` 在 `.gitignore` 里，不入库；随时可用脚本重建。
@@ -72,15 +72,15 @@ bash android/build.sh
 | 更多操作（菜单） | 82 | Report 2 bit1 (0x0C0040) | 已确定 |
 | 音量± | 24/25 | Report 2 bit12/13 (0x0C00E9/0x0C00EA) | 已确定 |
 | 语音 | 无 keyCode | 手机扬声器外放「坚果坚果」→ CAE `onWakeUp` | 已确定（`playWake`，强制手机扬声器 + 媒体音量拉满） |
-| 调焦+ / 调焦− | 601/602 | Report 3 Button 1 / Button 2 | 默认映射，可在「录入」面板试发校准 |
-| 设置 | 605 | Report 3 Button 3 | 同上；**长按 ≥850ms → 自动对焦** |
-| 快捷菜单 | 608 | Report 3 Button 4 | 同上 |
-| 模式切换 | 704 | Report 3 Button 5 | 同上；**长按 ≥500ms → `jmgo.intent.action.POWER_DOWN` 关机确认** |
-| 关机 | 704 长按 | Report 3 Button 5 按住 650ms | 同上 |
+| 调焦+ / 调焦− | 601/602 | Report 2 Consumer `0x84 / 0xBD` | 实测确定（第七轮）；可按住连发 |
+| 设置 | 605 | Report 2 Consumer `0xBE` | 实测确定；**长按 ≥850ms → 自动对焦** |
+| 快捷菜单 | 608 | Report 2 Consumer `0xBF` | 实测确定 |
+| 模式切换 | 704 | Report 2 Consumer `0xC1`（待定） | 暂定；在「录入」面板试发候选定死；**长按 ≥500ms → `POWER_DOWN` 关机确认** |
+| 关机 | 704 长按 | 按住 650ms | 同上 |
 
-长按统一由 `holdCon / holdKb / holdBtn`（按下 → 持续 ms → 松开）实现，投影仪自己靠内核重复次数或 500ms 定时器判长按，不需要额外键码。
+长按统一由 `holdCon / holdKb`（按下 → 持续 ms → 松开）实现，投影仪自己靠内核重复次数或 500ms 定时器判长按，不需要额外键码。
 
-`Generic.kl` 中 258 与 261 都叫 `CUSTOM_KEY`，因此 Button 3~6 与 605/608/704 的精确对应仍需在右下角「录入」面板逐格试发校准；绑定存 `localStorage["jmgo_keymap_v1"]`，调试版与正式版共用。
+`localStorage["jmgo_keymap_v1"]` 里的**录入覆盖表优先于代码默认表**——如果手机里还留着 v1.0.0 时期录入的 `Button n` 绑定，「全部恢复默认映射」即可清掉；录入面板顶部新增「当前实际生效」自检行（★ = 已录入覆盖），一眼可看出是否被旧绑定挡住。
 
 ## 已知限制
 

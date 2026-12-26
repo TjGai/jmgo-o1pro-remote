@@ -201,8 +201,11 @@ const DEFAULT_MAP = {
   up:{kb:0x52}, down:{kb:0x51}, left:{kb:0x50}, right:{kb:0x4F}, ok:{kb:0x28}, back:{kb:0x29},
   home:{con:0x223}, menu:{con:0x40}, vol_up:{con:0xE9}, vol_down:{con:0xEA},
   voice:{con:0xBC},
-  focus_up:{btn:1}, focus_down:{btn:2},
-  settings:{btn:3}, quick:{btn:4}, theme:{btn:5}, power:{btn:5}
+  /* 以下 5 个厂商键的 consumer 映射为投影仪 logcat 实测（docs/06-按键抓取.md 第七轮）：
+     focus_up 0x84→601、focus_down 0xBD→602、settings 0xBE→605、quick 0xBF→608
+     theme（704）候选待定，暂按第五轮符合“切主题”的 0xC1；power = 长按 theme */
+  focus_up:{con:0x84}, focus_down:{con:0xBD},
+  settings:{con:0xBE}, quick:{con:0xBF}, theme:{con:0xC1}, power:{con:0xC1}
 };
 const LONG_HOLD = { home: 900, settings: 1000, theme: 650 };  // 实测阈值：主页 700ms / 设置 850ms / 模式切换 500ms，留余量
 const MAP_STORE = "jmgo_keymap_v1";
@@ -588,6 +591,15 @@ if (NATIVE) {
     h.innerHTML = '<div style="font-size:17px;font-weight:800;margin-bottom:6px">遥控器按键录入（调试版）</div>'
       + '<div style="color:#8b93a7;margin-bottom:12px">点一个按钮进去 → 在投影仪上看着，逐个点候选码试发（或按原装遥控器对应键，把电脑端抓到的代码点一下）→ 出现该按钮应有的效果就绑定。绑定存在手机里，正式版同样生效。<br>⚠️ 候选里的 <b>0x30</b> 可能是电源键，先别试（可能关机）。</div>';
     ov.appendChild(h);
+    // 当前实际生效的映射自检（覆盖表优先于默认表；只读不改，方便一眼看出为什么按键没反应）
+    const ovAll = loadOverrides();
+    const dbg = document.createElement("div");
+    dbg.style.cssText = "margin-bottom:12px;padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.04);color:#aeb6c8;font-size:11px;line-height:1.8;word-break:break-all";
+    dbg.innerHTML = "<b>当前实际生效（覆盖表优先）：</b><br>" + ROWS.map(([n, l]) => {
+      const m = keyMap(n);
+      return l + "=" + bindText(m) + (ovAll[n] ? "★" : "");
+    }).join(" · ");
+    ov.appendChild(dbg);
     const o = loadOverrides();
     ROWS.forEach(([name, label]) => {
       const m = keyMap(name);
@@ -626,7 +638,7 @@ if (NATIVE) {
       + '<div style="background:rgba(255,255,255,.06);border-radius:10px;padding:10px 12px;margin-bottom:12px">'
       + '① 看着投影仪，点下面任意候选码会<b>立刻发出一次</b>：哪个让投影仪出现「' + label + '」该有的效果，就点它绑定。<br>'
       + '② 或按<b>原装遥控器</b>上对应的键，电脑端抓包会告诉你代码（如 <b>0x84</b>），回来点同名格子即可。<br>'
-      + '③ <b>Button 1~8</b> 是新增的 Button 页 Report 3，专用于 601 调焦+/602 调焦-/605 设置/608 快捷菜单/704 模式切换 这 5 个厂商键（Consumer 页到不了）。</div>';
+      + '③ <b>先恢复默认</b>（点最下面的「清除录入，恢复默认」）：实测 601/602/605/608 走的是 Consumer 页（0x84/0xBD/0xBE/0xBF）；<b>Button 1~8 已被实测证伪</b>（只出 195~202），仅留作调试。</div>';
     ov.appendChild(head);
     const grid = document.createElement("div");
     grid.style.cssText = "display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:14px";
@@ -646,7 +658,7 @@ if (NATIVE) {
     ov.appendChild(grid);
     const btitle = document.createElement("div");
     btitle.style.cssText = "font-size:13px;font-weight:800;margin:4px 0 8px;color:#c8d0e4";
-    btitle.textContent = "Button 页（Report 3，按钮 1~8 → 坚果自定义键）";
+    btitle.textContent = "Button 页（Report 3，按钮 1~8）—— 已实测对厂商键无效（只出 195~202），仅留作调试";
     ov.appendChild(btitle);
     const bgrid = document.createElement("div");
     bgrid.style.cssText = "display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:14px";

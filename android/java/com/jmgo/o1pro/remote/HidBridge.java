@@ -45,11 +45,11 @@ public class HidBridge {
 
     // 原装遥控器 HID Report Descriptor（131 字节，从投影仪 /sys/.../report_descriptor 读出）
     // Report 1：键盘 8 字节数组（modifier + 6 key usage）
-    // Report 2：Consumer 32 位位图（媒体键/标准键）
-    // Report 3：Button 页 8 位位图（按钮 1~8）——内核 hid-input 映射成 BTN_0..BTN_5（Linux 256..261），
-    //           再经投影仪 Generic.kl 变成坚果自定义键 FOUCS_POSITIVE/FOUCS_REVERSE/CUSTOM_KEY/FAST_MENU，
-    //           这是 601 调焦+/602 调焦-/605 设置/608 快捷菜单/704 模式切换 唯一能走通的 HID 通道
-    //           （Consumer 页 usage 到不了 255~261 这些号，见 docs/06-按键抓取.md 第六轮）
+    // Report 2：Consumer 32 位位图（媒体键/标准键/厂商定制键，见下）
+    // Report 3：Button 页 8 位位图（按钮 1~8）。实测（第七轮 logcat）按钮 1~8 到投影仪只变成
+    //           195~202（KEYCODE_BUTTON_1..8，多数被 fallback 成 23），从未产生 601/602/605/608/704，
+    //           所以 Button 页对坚果厂商键**无效**，5 个厂商键的正确通道是 Consumer 页 Report 2 位图：
+    //           0x84→601 调焦+ / 0xBD→602 调焦- / 0xBE→605 设置 / 0xBF→608 快捷菜单 / 704 待定（候选 0xC1）。
     // Report 0x5A：厂商自定义 255 字节（原装遥控器语音音频流，App 不用）
     private static final String DESC_HEX =
             "05010906a10105070906a101850195087508150025ff190029ff8100c0050c0901a1018502"
@@ -106,17 +106,16 @@ public class HidBridge {
         KEYS.put("vol_up", new Object[]{R_CON, con(B_VOLUP)}); // -> KEY_VOLUMEUP(115) -> 24
         KEYS.put("vol_down", new Object[]{R_CON, con(B_VOLDN)}); // -> KEY_VOLUMEDOWN(114) -> 25
 
-        // 厂商定制键：必须走 Report 3（Button 页 1~8）才能命中投影仪 Generic.kl 的
-        // FOUCS_POSITIVE(256)/FOUCS_REVERSE(257)/CUSTOM_KEY(258)/FAST_MENU(259)/BUTTON_5(260)/CUSTOM_KEY(261)，
-        // 对应实测 keyCode：601 调焦+ / 602 调焦- / 605 设置 / 608 快捷菜单 / 704 模式切换。
-        // 由于坚果把两个 258/261 都命名 CUSTOM_KEY，btn3..btn6 的精确归属需在调试录入面板实测后定死。
+        // 厂商定制键：走 Consumer 页 Report 2 位图（不是 Button 页！Button 页实测只出 195~202）。
+        // 实测（第七轮 logcat）：0x84→601 调焦+、0xBD→602 调焦-、0xBE→605 设置、0xBF→608 快捷菜单；
+        // 704 模式切换的 consumer usage 待定，暂绑 0xC1（第五轮 theme 推断值），可在录入面板试发校准。
         KEYS.put("voice", new Object[]{R_CON, con(B_UBC)});      // 语音不走 keyCode，走 playWake 外放唤醒词
-        KEYS.put("focus_up", new Object[]{R_BTN, btn(1)});       // 调焦+ 601 <- FOUCS_POSITIVE(256)
-        KEYS.put("focus_down", new Object[]{R_BTN, btn(2)});     // 调焦- 602 <- FOUCS_REVERSE(257)
-        KEYS.put("settings", new Object[]{R_BTN, btn(3)});       // 设置 605 <- CUSTOM_KEY(258)
-        KEYS.put("quick", new Object[]{R_BTN, btn(4)});          // 快捷菜单 608 <- FAST_MENU(259)
-        KEYS.put("theme", new Object[]{R_BTN, btn(5)});          // 模式切换 704 <- BUTTON_5(260)
-        KEYS.put("power", new Object[]{R_BTN, btn(5)});          // 关机 = 长按 704（由 JS 传 hold 时长）
+        KEYS.put("focus_up", new Object[]{R_CON, con(B_U84)});   // 调焦+ 601 <- 0x84 实测
+        KEYS.put("focus_down", new Object[]{R_CON, con(B_UBD)}); // 调焦- 602 <- 0xBD 实测
+        KEYS.put("settings", new Object[]{R_CON, con(B_UBE)});   // 设置 605 <- 0xBE 实测
+        KEYS.put("quick", new Object[]{R_CON, con(B_UBF)});      // 快捷菜单 608 <- 0xBF 实测
+        KEYS.put("theme", new Object[]{R_CON, con(B_UC1)});      // 模式切换 704 <- 0xC1 暂定（待录入面板实测）
+        KEYS.put("power", new Object[]{R_CON, con(B_UC1)});      // 关机 = 长按 704（由 JS 传 hold 时长）
     }
 
     public HidBridge(Activity a) {
@@ -410,6 +409,28 @@ public class HidBridge {
         Object[] k = KEYS.get(name);
         if (k == null) return false;
         return send((Integer) k[0], (byte[]) k[1]);
+    }
+
+    /** 调试自检：返回默认映射表（name → {con:"84"} 或 {kb:"52"}），录入面板拿它跟本机覆盖表对比 */
+    @JavascriptInterface
+    public String getMapInfo() {
+        JSONObject o = new JSONObject();
+        try {
+            for (String n : KEYS.keySet()) {
+                Object[] k = KEYS.get(n);
+                byte[] d = (byte[]) k[1];
+                JSONObject b = new JSONObject();
+                if ((Integer) k[0] == R_CON) {
+                    int v = (d[0] & 0xff) | ((d[1] & 0xff) << 8) | ((d[2] & 0xff) << 16) | ((d[3] & 0xff) << 24);
+                    int bit = Integer.numberOfTrailingZeros(v);
+                    b.put("con", bit >= 0 && bit < USAGES.length ? Integer.toHexString(USAGES[bit]).toUpperCase() : "?");
+                } else {
+                    b.put("kb", Integer.toHexString(d[2] & 0xff).toUpperCase());
+                }
+                o.put(n, b);
+            }
+        } catch (Exception ignored) {}
+        return o.toString();
     }
 
     /** JS 轮询状态：返回 JSON 字符串 */
