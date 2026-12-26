@@ -50,7 +50,7 @@
   svg{display:block;pointer-events:none}
 
   /* 顶部：模式切换（带文字标签）+ 语音 */
-  .top{display:flex;flex-direction:column;align-items:center;gap:10px}
+  .top{display:flex;flex-direction:column;align-items:center;gap:0}
   .mode-wrap{display:flex;flex-direction:column;align-items:center;gap:7px}
   .round{width:62px;height:62px;border-radius:50%;display:flex;align-items:center;justify-content:center;
     background:radial-gradient(circle at 35% 30%,#232730,#0d0f13 70%);box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 3px 8px rgba(0,0,0,.45)}
@@ -59,7 +59,7 @@
   .mode-label{font-size:11px;line-height:1;color:var(--sub);letter-spacing:.5px;white-space:nowrap}
 
   /* 方向键 */
-  .dpad{position:relative;width:224px;height:224px;border-radius:50%;margin-top:6px;
+  .dpad{position:relative;width:224px;height:224px;border-radius:50%;margin-top:24px;
     background:radial-gradient(circle at 38% 30%,#262a33,#0b0d11 72%);
     border:1px solid #30343d;box-shadow:0 6px 16px rgba(0,0,0,.55), inset 0 2px 4px rgba(255,255,255,.06)}
   .dpad button{position:absolute;background:transparent;border:none;display:flex;align-items:center;justify-content:center;color:#cfd5e1}
@@ -87,12 +87,12 @@
   .vol button:active,.vol button.pressed{background:rgba(61,123,253,.32)!important;transform:none}
 
   /* 右侧内：调焦（在机身内部偏右，像实体侧面键，只有 + / − 不带汉字，不探出机身） */
-  .side-focus{position:absolute;right:9px;top:72px;display:flex;flex-direction:column;gap:5px}
+  .side-focus{position:absolute;right:9px;top:24px;display:flex;flex-direction:column;gap:5px}
   .side-focus button{width:40px;height:58px;border-radius:14px;display:flex;align-items:center;justify-content:center;
     background:linear-gradient(180deg,#2a2e37,#14171c);border:1px solid #4a4f5b;
     box-shadow:2px 2px 6px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.12);color:#dfe4ee}
   .side-focus b{font-size:22px;font-weight:500;line-height:1}
-  .side-tag{position:absolute;right:9px;top:50px;width:40px;text-align:center;font-size:10px;letter-spacing:1px;color:var(--sub)}
+  .side-tag{position:absolute;right:9px;top:2px;width:40px;text-align:center;font-size:10px;letter-spacing:1px;color:var(--sub)}
 
   .hint{max-width:400px;text-align:center;font-size:12px;line-height:1.7;color:var(--sub);padding:0 8px}
 </style>
@@ -117,7 +117,6 @@
             <circle cx="14" cy="12" r="5" stroke="#e8ecf4" stroke-width="1.9"/>
           </svg>
         </button>
-        <span class="mode-label">模式切换/关机</span>
       </div>
     </div>
 
@@ -221,6 +220,8 @@ const $ = (s) => document.querySelector(s);
 const toastEl = $("#toast"), stextEl = $("#stext"), dotEl = $("#dot"), connBtn = $("#connBtn");
 
 function toast(msg, err){
+  /* 远程已确认：手机界面不再弹中文提示（连接失败仍给出，方便排查） */
+  if (NATIVE && !err) return;
   toastEl.textContent = msg;
   toastEl.classList.toggle("err", !!err);
   toastEl.classList.add("show");
@@ -431,6 +432,8 @@ document.querySelectorAll("[data-repeat]").forEach(btn => {
 /* 模式切换：短按=切主题(704)；长按 500ms=弹关机确认菜单(广播 POWER_DOWN, zhangfan debug jmgoPowerLongPress) */
 (function(){
   const btn = $("#modeBtn");
+  const lbl = btn && btn.parentElement && btn.parentElement.querySelector(".mode-label");
+  if (lbl) lbl.remove();   /* 去掉按钮下方「模式切换/关机」中文标签 */
   let timer = null, fired = false;
   const clear = () => { clearTimeout(timer); timer = null; btn.classList.remove("pressed"); };
   btn.addEventListener("pointerdown", (e) => {
@@ -438,12 +441,12 @@ document.querySelectorAll("[data-repeat]").forEach(btn => {
     fired = false; btn.classList.add("pressed");
     timer = setTimeout(() => {
       fired = true; clear();
-      sendLong(NATIVE ? "theme" : "power", "已弹关机确认菜单（确定=关机 返回=取消）");
+      sendLong(NATIVE ? "theme" : "power", " ");
     }, 650);
   });
   const up = () => {
     if (fired) { fired = false; return; }
-    if (timer) { clear(); send("theme"); }   // 短按：切换主题
+    if (timer) { clear(); send("theme", {label:" "}); }   // 短按：切换主题（提示留空，不显示中文）
   };
   btn.addEventListener("pointerup", up);
   ["pointercancel","pointerleave"].forEach(ev => btn.addEventListener(ev, () => { if (!fired) clear(); }));
