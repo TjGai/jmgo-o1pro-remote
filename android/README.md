@@ -1,0 +1,72 @@
+# 坚果 O1 Pro 遥控器 · 安卓蓝牙版
+
+手机当**蓝牙 HID 设备**直接连投影仪，**不走 WiFi、不需要电脑、不需要后端服务**。
+
+## 结构
+
+```
+android/
+├── AndroidManifest.xml
+├── res/values/strings.xml
+├── java/com/jmgo/o1pro/remote/
+│   ├── MainActivity.java      WebView 壳：加载 assets/index.html，注入 AndroidRemote 桥
+│   └── HidBridge.java         蓝牙 HID：注册 HID 设备 + 按键表 + sendReport
+├── assets/index.html          构建时从 ../web/index.html 复制（同一份界面）
+├── keystore/debug.jks         调试签名（首次构建自动生成）
+└── build.sh                   一键构建（不依赖 Gradle）
+```
+
+界面直接复用网页版 `web/index.html`：页面里判断 `window.AndroidRemote` 是否存在——
+存在就走蓝牙桥（`sendKey / getStatus / openBluetoothSetup / vibrate`），不存在就走原来的 HTTP 后端。
+所以同一份 HTML 在浏览器里仍是网页版，在 App 里就是蓝牙版。
+
+## 原理
+
+- 手机用系统 `BluetoothHidDevice`（API 28+，安卓 9 及以上）把自己注册成蓝牙 HID 外设。
+- Report Descriptor 直接采用**原装遥控器**的 133 字节描述符（从投影仪
+  `/sys/devices/virtual/misc/uhid/.../report_descriptor` 读出）：
+  - Report 1：键盘 8 字节数组（方向/确定/返回等）
+  - Report 2：Consumer 32 位位图（主页/菜单/音量/厂商定制键）
+  - Report 0x5A：厂商自定义 255 字节（原装遥控器的语音音频流，App 未用）
+- 投影仪端 `Generic.kl` 自带厂商定制键映射（`MIC_KEY / FOUCS_POSITIVE / FOUCS_REVERSE /
+  CUSTOM_KEY / FAST_MENU / LUNA_SLEEP / JMGO_POWER`），所以发对 HID 报文就能触发同样的按键。
+
+## 构建
+
+依赖：JDK 11+、Android SDK（`platforms/android-34`、`build-tools/34.0.0`）。
+
+```bash
+bash android/build.sh
+# 产物：android/build/JMGO-Remote-Android.apk（约 33 KB）
+```
+
+`*.apk` 在 `.gitignore` 里，不入库；随时可用脚本重建。
+
+## 安装与连接
+
+1. 把 `android/build/JMGO-Remote-Android.apk` 传到手机安装（允许安装未知来源应用）。
+2. 打开 App，授予「附近设备」权限（`BLUETOOTH_CONNECT`）。
+3. 点右上角「**蓝牙连接**」→ 手机弹出「允许被附近设备发现」选**允许**（300 秒）。
+4. 投影仪：设置 → 蓝牙 → 搜索设备 → 选手机 → 配对连接。
+5. App 顶部显示「**蓝牙已连接**」后，所有按键直接走蓝牙。
+
+## 按键表
+
+| 键 | HID 报文 | 状态 |
+|---|---|---|
+| 上/下/左/右 | Report 1 键盘 usage `0x52/0x51/0x50/0x4F` | 已确定（标准 HID） |
+| 确定 | Report 1 `0x28` (Enter) | 已确定 |
+| 返回 | Report 1 `0x29` (Esc) | 已确定 |
+| 主页 | Report 2 bit18 (0x0C0223) | 已确定 |
+| 菜单 | Report 2 bit1 (0x0C0040) | 已确定 |
+| 音量± | Report 2 bit12/13 (0x0C00E9/0x0C00EA) | 已确定 |
+| 语音/调焦±/设置/快捷菜单/模式切换/电源 | Report 2 里 7 个非标准 usage（0x84/0xBC/0xBD/0xBE/0xBF/0x18A/0xC1） | **推断映射，待原装遥控器抓包校准** |
+
+定制键的对应关系写在 `HidBridge.java` 的 `KEYS` 表里，校准后改那一处即可。
+
+## 已知限制
+
+- 需要手机系统支持蓝牙 HID Device（安卓 9+；部分厂商 ROM 可能阉割）。
+- 投影仪端需在蓝牙设置里主动配对一次（HID 外设不能主动连主机）。
+- 语音键仍是「外放唤醒词」方案（点一下播「坚果坚果」让投影仪真唤醒）；原装遥控器的语音音频走
+  Report 0x5A 厂商通道，App 暂未实现音频上传。

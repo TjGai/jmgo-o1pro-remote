@@ -1,0 +1,312 @@
+package com.jmgo.o1pro.remote;
+
+import android.Manifest;
+import android.app.Activity;
+import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothDevice;
+import android.bluetooth.BluetoothHidDevice;
+import android.bluetooth.BluetoothHidDeviceAppSdpSettings;
+import android.bluetooth.BluetoothProfile;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+import android.webkit.JavascriptInterface;
+
+import org.json.JSONObject;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 手机蓝牙 HID 桥：把本机注册成一个蓝牙 HID 设备（键盘 + 媒体键），
+ * 使用原装遥控器（RemoteControl，vendor 0x005d / product 0x0001）的 Report Descriptor，
+ * 直接向投影仪发送与实体遥控器相同的 HID 报文。
+ * 不走 WiFi，不需要任何后端服务。
+ */
+public class HidBridge {
+
+    private final Activity act;
+    private final Handler ui = new Handler(Looper.getMainLooper());
+
+    private BluetoothAdapter adapter;
+    private BluetoothHidDevice hid;
+    private volatile BluetoothDevice peer;
+    private volatile boolean registered = false;
+    private volatile String lastMsg = "";
+    private boolean inited = false;
+
+    // 原装遥控器 HID Report Descriptor（131 字节，从投影仪 /sys/.../report_descriptor 读出）
+    // Report 1：键盘 8 字节数组（modifier + 6 key usage）
+    // Report 2：Consumer 32 位位图（媒体键/厂商键）
+    // Report 0x5A：厂商自定义 255 字节（原装遥控器语音音频流，App 不用）
+    private static final String DESC_HEX =
+            "05010906a10105070906a101850195087508150025ff190029ff8100c0050c0901a1018502"
+            + "1500250175019520093009400942094309440945098409bc09bd09be09bf09e209e909ea"
+            + "0a8a010a92010a94010a21020a23020a24020a25020a26020a27020a2a0209c18102c0"
+            + "0600ff0900a101855a95ff7508150025ff190029ff8100c0c0";
+    private static final byte[] DESCRIPTOR = hex(DESC_HEX);
+
+    private static final int R_KB = 1;   // 键盘 report
+    private static final int R_CON = 2;  // consumer 位图 report
+
+    // Consumer 位图里各 usage 的 bit 序号（按 descriptor 中 usage 的列出顺序，LSB 起）
+    private static final int B_POWER = 0;    // 0x0C0030 Power
+    private static final int B_MENU = 1;     // 0x0C0040 Menu
+    private static final int B_MUP = 2;      // 0x0C0042 Menu Up
+    private static final int B_MDOWN = 3;    // 0x0C0043 Menu Down
+    private static final int B_MLEFT = 4;    // 0x0C0044 Menu Left
+    private static final int B_MRIGHT = 5;   // 0x0C0045 Menu Right
+    private static final int B_U84 = 6;      // 0x0C0084 未标准 -> 厂商定制键
+    private static final int B_UBC = 7;      // 0x0C00BC 未标准 -> 厂商定制键
+    private static final int B_UBD = 8;      // 0x0C00BD 未标准 -> 厂商定制键
+    private static final int B_UBE = 9;      // 0x0C00BE 未标准 -> 厂商定制键
+    private static final int B_UBF = 10;     // 0x0C00BF 未标准 -> 厂商定制键
+    private static final int B_MUTE = 11;    // 0x0C00E2 Mute
+    private static final int B_VOLUP = 12;   // 0x0C00E9 Volume Up
+    private static final int B_VOLDN = 13;   // 0x0C00EA Volume Down
+    private static final int B_U18A = 14;    // 0x0C018A 未标准 -> 厂商定制键
+    private static final int B_U192 = 15;    // 0x0C0192 Calculator
+    private static final int B_U194 = 16;    // 0x0C0194 File Browser
+    private static final int B_U221 = 17;    // 0x0C0221 AC Search
+    private static final int B_HOME = 18;    // 0x0C0223 AC Home
+    private static final int B_BACK = 19;    // 0x0C0224 AC Back
+    private static final int B_FWD = 20;     // 0x0C0225 AC Forward
+    private static final int B_STOP = 21;    // 0x0C0226 AC Stop
+    private static final int B_REFRESH = 22; // 0x0C0227 AC Refresh
+    private static final int B_BOOKMARK = 23;// 0x0C022A AC Bookmarks
+    private static final int B_UC1 = 24;     // 0x0C00C1 未标准 -> 厂商定制键
+
+    private static final Map<String, Object[]> KEYS = new HashMap<>();
+
+    static {
+        // 标准键：投影仪内核 hid-input 直接映射到 keylayout（Generic.kl 里已带厂商定制键名）
+        KEYS.put("up", new Object[]{R_KB, kb(0x52)});          // HID Up -> KEY_UP(103) -> DPAD_UP(19)
+        KEYS.put("down", new Object[]{R_KB, kb(0x51)});        // -> KEY_DOWN(108) -> DPAD_DOWN(20)
+        KEYS.put("left", new Object[]{R_KB, kb(0x50)});        // -> KEY_LEFT(105) -> DPAD_LEFT(21)
+        KEYS.put("right", new Object[]{R_KB, kb(0x4F)});       // -> KEY_RIGHT(106) -> DPAD_RIGHT(22)
+        KEYS.put("ok", new Object[]{R_KB, kb(0x28)});          // Enter -> KEY_ENTER(28) -> DPAD_CENTER(23)
+        KEYS.put("back", new Object[]{R_KB, kb(0x29)});        // Esc -> KEY_ESC(1) -> BACK(4)
+        KEYS.put("home", new Object[]{R_CON, con(B_HOME)});    // AC Home -> KEY_HOMEPAGE(172) -> HOME(3)
+        KEYS.put("menu", new Object[]{R_CON, con(B_MENU)});    // Menu -> KEY_MENU(139) -> MENU(82)
+        KEYS.put("vol_up", new Object[]{R_CON, con(B_VOLUP)}); // -> KEY_VOLUMEUP(115) -> 24
+        KEYS.put("vol_down", new Object[]{R_CON, con(B_VOLDN)}); // -> KEY_VOLUMEDOWN(114) -> 25
+
+        // 厂商定制键：descriptor 里 7 个非标准 consumer usage 对应 Generic.kl 的 7 个定制键
+        // （MIC_KEY / FOUCS_POSITIVE / FOUCS_REVERSE / CUSTOM_KEY / FAST_MENU / LUNA_SLEEP / JMGO_POWER）。
+        // 下面是一版按 descriptor 顺序的推断映射，待用原装遥控器抓包校准后固定。
+        KEYS.put("voice", new Object[]{R_CON, con(B_UBC)});      // 语音 609 <- MIC_KEY(255)
+        KEYS.put("focus_up", new Object[]{R_CON, con(B_UBD)});   // 调焦+ 601 <- FOUCS_POSITIVE(256)
+        KEYS.put("focus_down", new Object[]{R_CON, con(B_UBE)}); // 调焦- 602 <- FOUCS_REVERSE(257)
+        KEYS.put("settings", new Object[]{R_CON, con(B_U18A)});  // 设置 605 <- CUSTOM_KEY(258)
+        KEYS.put("quick", new Object[]{R_CON, con(B_UBF)});      // 快捷菜单 608 <- FAST_MENU(259)
+        KEYS.put("theme", new Object[]{R_CON, con(B_UC1)});      // 模式切换 704 <- LUNA_SLEEP(262)
+        KEYS.put("power", new Object[]{R_CON, con(B_POWER)});    // 长按关机 <- JMGO_POWER(116) / Power
+    }
+
+    public HidBridge(Activity a) {
+        this.act = a;
+    }
+
+    // ---------- 对外（JS 桥）----------
+
+    /** 页面加载后调用：初始化蓝牙 HID（会自动申请权限） */
+    @JavascriptInterface
+    public void init() {
+        ui.post(new Runnable() {
+            public void run() {
+                ensurePermission();
+                startHid();
+            }
+        });
+    }
+
+    /** 点右上角「蓝牙连接」：申请权限 + 打开蓝牙 + 让本机可被发现，等投影仪来配对 */
+    @JavascriptInterface
+    public void openBluetoothSetup() {
+        ui.post(new Runnable() {
+            public void run() {
+                lastMsg = "";
+                ensurePermission();
+                startHid();
+                if (adapter != null && !adapter.isEnabled()) {
+                    try {
+                        act.startActivity(new Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE));
+                    } catch (Exception e) {
+                        lastMsg = "请先打开手机蓝牙";
+                    }
+                }
+                try {
+                    Intent d = new Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE);
+                    d.putExtra(BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION, 300);
+                    act.startActivity(d);
+                    lastMsg = "请在投影仪「蓝牙设置」里搜索并连接本机（显示为手机名）";
+                } catch (Exception e) {
+                    lastMsg = "无法打开可被发现，请到系统蓝牙设置里手动配对";
+                }
+            }
+        });
+    }
+
+    /** JS 发送按键：name 与网页版 data-key 一致 */
+    @JavascriptInterface
+    public boolean sendKey(String name) {
+        final BluetoothHidDevice h = hid;
+        final BluetoothDevice dev = peer;
+        if (h == null || dev == null || !registered) return false;
+        Object[] k = KEYS.get(name);
+        if (k == null) return false;
+        int id = (Integer) k[0];
+        byte[] data = (byte[]) k[1];
+        try {
+            boolean ok = h.sendReport(dev, id, data);
+            if (!ok) return false;
+            // 40ms 后发释放报文（全 0），模拟“按下→松开”
+            final byte[] up = new byte[data.length];
+            ui.postDelayed(new Runnable() {
+                public void run() {
+                    try { h.sendReport(dev, id, up); } catch (Exception ignored) {}
+                }
+            }, 40);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** JS 轮询状态：返回 JSON 字符串 */
+    @JavascriptInterface
+    public String getStatus() {
+        JSONObject o = new JSONObject();
+        try {
+            boolean bt = adapter != null && adapter.isEnabled();
+            BluetoothDevice d = peer;
+            o.put("bt", bt);
+            o.put("registered", registered);
+            o.put("connected", d != null);
+            o.put("peer", d != null && d.getName() != null ? d.getName() : "");
+            o.put("msg", lastMsg);
+        } catch (Exception ignored) {}
+        return o.toString();
+    }
+
+    @JavascriptInterface
+    public void vibrate() {
+        try {
+            Vibrator v = (Vibrator) act.getSystemService(Activity.VIBRATOR_SERVICE);
+            if (v != null && v.hasVibrator()) {
+                if (Build.VERSION.SDK_INT >= 26) {
+                    v.vibrate(VibrationEffect.createOneShot(12, VibrationEffect.DEFAULT_AMPLITUDE));
+                } else {
+                    v.vibrate(12);
+                }
+            }
+        } catch (Exception ignored) {}
+    }
+
+    // ---------- 内部 ----------
+
+    private void ensurePermission() {
+        if (Build.VERSION.SDK_INT >= 31) {
+            if (act.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+                act.requestPermissions(new String[]{
+                        Manifest.permission.BLUETOOTH_CONNECT,
+                        Manifest.permission.BLUETOOTH_ADVERTISE}, 1001);
+            }
+        }
+    }
+
+    private void startHid() {
+        if (inited) return;
+        inited = true;
+        adapter = BluetoothAdapter.getDefaultAdapter();
+        if (adapter == null) { lastMsg = "本机没有蓝牙适配器"; return; }
+        adapter.getProfileProxy(act, new BluetoothProfile.ServiceListener() {
+            public void onServiceConnected(int profile, BluetoothProfile proxy) {
+                if (profile == BluetoothProfile.HID_DEVICE) {
+                    hid = (BluetoothHidDevice) proxy;
+                    registerApp();
+                }
+            }
+            public void onServiceDisconnected(int profile) {
+                if (profile == BluetoothProfile.HID_DEVICE) { hid = null; registered = false; }
+            }
+        }, BluetoothProfile.HID_DEVICE);
+    }
+
+    private void registerApp() {
+        BluetoothHidDevice h = hid;
+        if (h == null) return;
+        try {
+            BluetoothHidDeviceAppSdpSettings sdp = new BluetoothHidDeviceAppSdpSettings(
+                    "坚果遥控器", "JMGO O1 Pro 蓝牙遥控器", "WorkBuddy",
+                    BluetoothHidDevice.SUBCLASS1_COMBO, DESCRIPTOR);
+            boolean ok;
+            if (Build.VERSION.SDK_INT >= 33) {
+                ok = h.registerApp(sdp, null, null, act.getMainExecutor(), callback);
+            } else {
+                // API 28~32 只有 4 参数重载（编译期 android-34 已隐藏，走反射）
+                java.lang.reflect.Method m = BluetoothHidDevice.class.getMethod("registerApp",
+                        BluetoothHidDeviceAppSdpSettings.class,
+                        android.bluetooth.BluetoothHidDeviceAppQosSettings.class,
+                        android.bluetooth.BluetoothHidDeviceAppQosSettings.class,
+                        BluetoothHidDevice.Callback.class);
+                ok = (Boolean) m.invoke(h, sdp, null, null, callback);
+            }
+            if (!ok) lastMsg = "HID 注册失败（手机系统可能不支持蓝牙 HID）";
+        } catch (Exception e) {
+            lastMsg = "HID 注册异常：" + e.getMessage();
+        }
+    }
+
+    private final BluetoothHidDevice.Callback callback = new BluetoothHidDevice.Callback() {
+        @Override
+        public void onAppStatusChanged(BluetoothDevice pluggedDevice, boolean isRegistered) {
+            registered = isRegistered;
+            if (isRegistered) {
+                lastMsg = "蓝牙 HID 已就绪，等投影仪来连接";
+                if (pluggedDevice != null) peer = pluggedDevice;
+                try {
+                    List<BluetoothDevice> devs = hid != null ? hid.getConnectedDevices() : null;
+                    if (devs != null && !devs.isEmpty()) peer = devs.get(0);
+                } catch (Exception ignored) {}
+            } else {
+                lastMsg = "HID 应用已注销";
+            }
+        }
+
+        @Override
+        public void onConnectionStateChanged(BluetoothDevice device, int state) {
+            if (state == BluetoothProfile.STATE_CONNECTED) {
+                peer = device;
+                lastMsg = "已连接投影仪";
+            } else if (state == BluetoothProfile.STATE_DISCONNECTED) {
+                if (peer != null && peer.equals(device)) peer = null;
+                lastMsg = "投影仪已断开，点「蓝牙连接」重连";
+            }
+        }
+    };
+
+    private static byte[] kb(int usage) {
+        return new byte[]{0, 0, (byte) usage, 0, 0, 0, 0, 0};
+    }
+
+    private static byte[] con(int bit) {
+        int v = 1 << bit;
+        return new byte[]{(byte) (v & 0xff), (byte) ((v >> 8) & 0xff),
+                (byte) ((v >> 16) & 0xff), (byte) ((v >> 24) & 0xff)};
+    }
+
+    private static byte[] hex(String s) {
+        int n = s.length() / 2;
+        byte[] out = new byte[n];
+        for (int i = 0; i < n; i++) {
+            out[i] = (byte) Integer.parseInt(s.substring(i * 2, i * 2 + 2), 16);
+        }
+        return out;
+    }
+}

@@ -1,14 +1,16 @@
-# 坚果 O1 Pro 免登录网页遥控器
+# 坚果 O1 Pro 免登录遥控器（网页版 + 安卓蓝牙版）
 
-不登录任何账号、不依赖官方云端：手机浏览器打开网页，就是坚果 O1 Pro 的遥控器。
+不登录任何账号、不依赖官方云端。两种用法：
 
-原理：投影仪 `10.10.10.117:5555` 开放无认证网络 ADB，后端把网页按键翻译成 `input keyevent <键码>` 发给投影仪。
+- **网页版**：手机浏览器打开网页就是遥控器，后端把按键翻译成 `input keyevent <键码>` 经网络 ADB 发给投影仪 `10.10.10.117:5555`。
+- **安卓蓝牙版**：装一个 APK，手机直接当蓝牙 HID 遥控器连投影仪，**不走 WiFi、不需要电脑、不需要后端服务**（见 `android/README.md`）。
 
 ## 目录
 
 | 路径 | 说明 |
 |------|------|
-| `web/index.html` | 手机网页遥控器（单文件，16 键） |
+| `web/index.html` | 手机网页遥控器（单文件，16 键；同一份文件也被安卓 App 复用） |
+| `android/` | **安卓蓝牙版**：WebView 壳 + 蓝牙 HID 桥（`BluetoothHidDevice`），`bash android/build.sh` 一键出 APK |
 | `server/app.py` | 后端（Python 3 标准库，零依赖）：设备发现 + ADB + HTTP API |
 | `src/adb.py` | 极简 ADB 客户端（CNXN/OPEN/WRTE/CLSE） |
 | `Dockerfile` / `docker-compose.yml` | 部署到 NAS |
@@ -34,6 +36,16 @@ docker compose up -d --build
 ```
 
 `docker-compose.yml` 用 `network_mode: host`，方便扫局域网发现投影仪；投影仪固定 IP 时可加 `PROJECTOR_HOST=10.10.10.117`。
+
+## 安卓蓝牙版（不走 WiFi、不需要服务）
+
+```bash
+bash android/build.sh        # 产物 android/build/JMGO-Remote-Android.apk（约 33KB，已签名）
+```
+
+安装后：打开 App → 右上角「蓝牙连接」→ 允许手机被附近设备发现 → 投影仪「设置 → 蓝牙」里搜到手机并连接 → 顶部显示「蓝牙已连接」即可按键。
+原理：手机用系统 `BluetoothHidDevice` 注册成蓝牙 HID 外设，Report Descriptor 用原装遥控器的（133 字节），投影仪 `Generic.kl` 自带厂商定制键映射。
+状态：方向/确定/返回/主页/菜单/音量± 为标准 HID 用法已确定；语音/调焦±/设置/快捷菜单/模式切换/电源 的报文为推断映射，待原装遥控器抓包校准（见 `android/README.md` 与 `HidBridge.java` 的 `KEYS` 表）。
 
 ## 按键（蓝牙模式键码，见 docs/06-按键抓取.md）
 

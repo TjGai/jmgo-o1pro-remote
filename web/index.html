@@ -189,6 +189,11 @@ const LABEL = {
   vol_up:"音量+", vol_down:"音量−", focus_up:"调焦+", focus_down:"调焦−",
   voice:"语音", voice_start:"语音开始", voice_stop:"语音结束", theme:"切换主题", power:"关机"
 };
+/* 安卓 App 内：window.AndroidRemote 由原生层注入（蓝牙 HID 通道，不走 WiFi、不需要服务） */
+const NATIVE = (typeof window.AndroidRemote !== "undefined" && window.AndroidRemote !== null);
+function nativeStatus(){
+  try { return JSON.parse(window.AndroidRemote.getStatus()); } catch(e) { return {bt:false, connected:false, msg:""}; }
+}
 let svcOk = false, online = false, connecting = false, apiBase = "", toastTimer = null;
 const $ = (s) => document.querySelector(s);
 const toastEl = $("#toast"), stextEl = $("#stext"), dotEl = $("#dot"), connBtn = $("#connBtn");
@@ -200,7 +205,7 @@ function toast(msg, err){
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toastEl.classList.remove("show"), 1800);
 }
-function buzz(ms){ try{ navigator.vibrate && navigator.vibrate(ms || 12); }catch(e){} }
+function buzz(ms){ if (NATIVE) { try{ window.AndroidRemote.vibrate(); }catch(e){} return; } try{ navigator.vibrate && navigator.vibrate(ms || 12); }catch(e){} }
 
 /* 带超时的 fetch：后端没开时不至于一直转圈 */
 function fetchT(url, opts, ms){
@@ -223,6 +228,16 @@ function candidates(){
 }
 
 function paint(){
+  if (NATIVE) {
+    const st = nativeStatus();
+    svcOk = !!st.bt; online = !!st.connected;
+    dotEl.className = "dot " + (svcOk && online ? "on" : "off");
+    stextEl.textContent = !st.bt ? "蓝牙未开启" : online ? "蓝牙已连接" : "等待投影仪连接";
+    connBtn.classList.toggle("off", !(svcOk && online));
+    connBtn.classList.remove("busy");
+    connBtn.textContent = "蓝牙连接";
+    return;
+  }
   dotEl.className = "dot " + (svcOk && online ? "on" : "off");
   stextEl.textContent = !svcOk ? "服务未连接" : online ? "已连接" : "投影仪离线";
   connBtn.classList.toggle("off", !svcOk);
@@ -265,6 +280,16 @@ async function probe(manual){
 
 async function send(name, opts){
   opts = opts || {};
+  if (NATIVE) {
+    const st = nativeStatus();
+    if (!st.connected) { toast(st.bt ? "还没连上投影仪：点右上角「蓝牙连接」" : "蓝牙未开启：点右上角「蓝牙连接」", true); return false; }
+    let ok = false;
+    try { ok = window.AndroidRemote.sendKey(name); } catch(e) { ok = false; }
+    if (!ok) { toast("蓝牙发送失败（可试点右上角「蓝牙连接」重连）", true); return false; }
+    if (!opts.silent) toast("已发送：" + (opts.label || LABEL[name] || name));
+    buzz();
+    return true;
+  }
   if (!svcOk) { toast("服务未连接，点右上角「连接服务」", true); return false; }
   if (!online) { toast("投影仪离线", true); return false; }
   try {
@@ -399,6 +424,7 @@ document.querySelectorAll("[data-repeat]").forEach(btn => {
 
 /* 状态轮询：服务没连上时自动重试找服务；连上后只刷新投影仪在线状态 */
 async function poll(){
+  if (NATIVE) { paint(); return; }
   if (!svcOk) { await probe(false); return; }
   try {
     const r = await fetchT(api("/api/status"), {}, 2500);
@@ -410,7 +436,20 @@ async function poll(){
 }
 
 /* 手动重连 */
-connBtn.addEventListener("click", () => { probe(true); });
+connBtn.addEventListener("click", () => {
+  if (NATIVE) {
+    try { window.AndroidRemote.openBluetoothSetup(); } catch(e) {}
+    toast("已发起蓝牙连接：请在投影仪「设置 → 蓝牙」里选择本机");
+    return;
+  }
+  probe(true);
+});
+
+/* 安卓 App 内替换提示文案（网页版仍保留原提示） */
+if (NATIVE) {
+  const h = document.querySelector(".hint");
+  if (h) h.innerHTML = '点右上角「<b>蓝牙连接</b>」→ 手机弹出「允许被附近设备发现」选允许 → 在投影仪「设置 → 蓝牙」里搜索并连接本机，连上后所有按键直接走蓝牙（<b>不需要电脑、不需要 WiFi</b>）。<br>语音键：<b>点一下</b>=手机外放替你喊唤醒词「坚果坚果」，投影仪听到后真唤醒，随后直接说指令；<b>长按 0.6 秒</b>=录自己的唤醒词。模式切换键：短按切主题，<b>长按 0.8 秒</b>弹关机确认菜单。音量和调焦支持按住连发。';
+}
 
 paint();
 poll(); setInterval(poll, 5000);
