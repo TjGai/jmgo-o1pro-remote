@@ -256,20 +256,63 @@ public class HidBridge {
         if (connectTries < 5) ui.postDelayed(retryConnect, 3500);
     }
 
-    /** JS 发送按键：name 与网页版 data-key 一致 */
+    /**
+     * 播放唤醒词（data URL 音频）：强制走手机自带扬声器并拉满媒体音量。
+     * 手机和投影仪配对后，普通媒体播放会被路由到投影仪的蓝牙 A2DP 音箱，
+     * 投影仪自己的麦克风听到的是自己喇叭的声音（还会被回声消除），所以叫不醒。
+     */
     @JavascriptInterface
-    public boolean sendKey(String name) {
+    public boolean playWake(String src) {
+        if (src == null) return false;
+        try {
+            int idx = src.indexOf(',');
+            if (idx < 0) return false;
+            byte[] data = android.util.Base64.decode(src.substring(idx + 1), android.util.Base64.DEFAULT);
+            java.io.File f = new java.io.File(act.getCacheDir(), "wake_play.bin");
+            java.io.FileOutputStream fos = new java.io.FileOutputStream(f);
+            fos.write(data);
+            fos.close();
+
+            final android.media.AudioManager am = (android.media.AudioManager) act.getSystemService(Activity.AUDIO_SERVICE);
+            try {
+                am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC,
+                        am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC), 0);
+            } catch (Exception ignored) {}
+
+            if (wakePlayer != null) { try { wakePlayer.release(); } catch (Exception ignored) {} wakePlayer = null; }
+            android.media.MediaPlayer mp = new android.media.MediaPlayer();
+            mp.setAudioStreamType(android.media.AudioManager.STREAM_MUSIC);
+            mp.setDataSource(f.getAbsolutePath());
+            try {
+                android.media.AudioDeviceInfo spk = null;
+                for (android.media.AudioDeviceInfo d : am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS)) {
+                    if (d.getType() == android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER) { spk = d; break; }
+                }
+                if (spk != null) mp.setPreferredDevice(spk);
+            } catch (Exception ignored) {}
+            mp.prepare();
+            mp.start();
+            wakePlayer = mp;
+            return true;
+        } catch (Exception e) {
+            lastMsg = "播放唤醒词失败：" + e.getMessage();
+            return false;
+        }
+    }
+
+    private android.media.MediaPlayer wakePlayer;
+
+    /** 调试录入版开关：true 时网页会显示「按键录入」面板，可逐个按钮试发/重绑 HID usage */
+    public static final boolean DEBUG_ENROLL = true;
+
+    /** 发一个 Report（按下→40ms 后发全 0 释放） */
+    private boolean send(int id, byte[] data) {
         final BluetoothHidDevice h = hid;
         final BluetoothDevice dev = peer;
-        if (h == null || dev == null || !registered) return false;
-        Object[] k = KEYS.get(name);
-        if (k == null) return false;
-        int id = (Integer) k[0];
-        byte[] data = (byte[]) k[1];
+        if (h == null || dev == null || !registered || data == null) return false;
         try {
             boolean ok = h.sendReport(dev, id, data);
             if (!ok) return false;
-            // 40ms 后发释放报文（全 0），模拟“按下→松开”
             final byte[] up = new byte[data.length];
             ui.postDelayed(new Runnable() {
                 public void run() {
@@ -280,6 +323,27 @@ public class HidBridge {
         } catch (Exception e) {
             return false;
         }
+    }
+
+    /** 调试录入用：直接发 Consumer 位图 Report 2 的某一位（bit 0..24，按 descriptor 顺序） */
+    @JavascriptInterface
+    public boolean sendCon(int bit) {
+        if (bit < 0 || bit > 24) return false;
+        return send(R_CON, con(bit));
+    }
+
+    /** 调试录入用：直接发键盘 Report 1 的某个 HID usage（如 0x52=方向键上） */
+    @JavascriptInterface
+    public boolean sendKb(int usage) {
+        return send(R_KB, kb(usage & 0xff));
+    }
+
+    /** JS 发送按键：name 与网页版 data-key 一致 */
+    @JavascriptInterface
+    public boolean sendKey(String name) {
+        Object[] k = KEYS.get(name);
+        if (k == null) return false;
+        return send((Integer) k[0], (byte[]) k[1]);
     }
 
     /** JS 轮询状态：返回 JSON 字符串 */
@@ -305,6 +369,7 @@ public class HidBridge {
                 o.put("bonded", sb.toString());
             } catch (Exception ignored) {}
             o.put("msg", lastMsg);
+            o.put("debug", DEBUG_ENROLL);
         } catch (Exception ignored) {}
         return o.toString();
     }
