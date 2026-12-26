@@ -51,9 +51,11 @@ class Adb:
         self.banner = data.rstrip(b"\x00").decode("utf-8", "replace")
 
     def shell(self, command: str, timeout: float = 5.0) -> str:
-        """在设备上执行 shell 命令，返回输出文本。"""
-        local_id, remote_id = 1, 0
-        self.sock.sendall(_packet(A_OPEN, local_id, remote_id, ("shell:" + command + "\x00").encode()))
+        """在设备上执行 shell 命令，返回输出文本。每次用独立 local_id，避免串包。"""
+        self._next_id = getattr(self, "_next_id", 1) + 1
+        local_id = self._next_id
+        remote_id = 0
+        self.sock.sendall(_packet(A_OPEN, local_id, 0, ("shell:" + command + "\x00").encode()))
         out = bytearray()
         deadline = time.time() + timeout
         while time.time() < deadline:
@@ -61,12 +63,12 @@ class Adb:
                 cmd, a0, a1, data = self._read()
             except socket.timeout:
                 break
-            if cmd == A_OKAY:
-                remote_id = a1
-            elif cmd == A_WRTE:
+            if cmd == A_OKAY and a1 == local_id:
+                remote_id = a0
+            elif cmd == A_WRTE and a1 == local_id:
                 out += data
                 self.sock.sendall(_packet(A_OKAY, local_id, remote_id))
-            elif cmd == A_CLSE:
+            elif cmd == A_CLSE and a1 == local_id:
                 break
         return out.decode("utf-8", "replace")
 
