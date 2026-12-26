@@ -185,6 +185,8 @@ public class HidBridge {
                 return;
             }
         }
+        // 如果手机系统蓝牙里已经配对过投影仪，直接由手机发起 HID 连接（HID 外设可以主动连已配对的主机）
+        if (tryConnectBonded()) return;
         try {
             Intent d = new Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE);
             d.putExtra(BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION, 300);
@@ -193,6 +195,41 @@ public class HidBridge {
         } catch (Exception e) {
             lastMsg = "无法打开可被发现，请到系统蓝牙设置里手动开启";
         }
+    }
+
+    /**
+     * 尝试主动连接「已经配对过」的投影仪：遍历已配对设备，名字含 坚果/JMGO/O1/投影 的优先，
+     * 否则退而尝试音频类设备（投影仪的 CoD 是音频播放设备）。成功发起返回 true。
+     */
+    private boolean tryConnectBonded() {
+        BluetoothHidDevice h = hid;
+        if (h == null || !registered || adapter == null || peer != null) return false;
+        try {
+            java.util.Set<BluetoothDevice> bonded = adapter.getBondedDevices();
+            if (bonded == null || bonded.isEmpty()) return false;
+            BluetoothDevice fallback = null;
+            for (BluetoothDevice d : bonded) {
+                String n = null;
+                try { n = d.getName(); } catch (Exception ignored) {}
+                if (n != null) {
+                    String ln = n.toLowerCase();
+                    if (ln.contains("坚果") || ln.contains("jmgo") || ln.contains("o1") || ln.contains("投影")) {
+                        if (h.connect(d)) { lastMsg = "正在连接已配对的投影仪：" + n; return true; }
+                    }
+                }
+                try {
+                    if (fallback == null && d.getBluetoothClass() != null
+                            && d.getBluetoothClass().getMajorDeviceClass() == android.bluetooth.BluetoothClass.Device.Major.AUDIO_VIDEO) {
+                        fallback = d;
+                    }
+                } catch (Exception ignored) {}
+            }
+            if (fallback != null && h.connect(fallback)) {
+                lastMsg = "正在尝试连接已配对的音频类设备…";
+                return true;
+            }
+        } catch (Exception ignored) {}
+        return false;
     }
 
     /** JS 发送按键：name 与网页版 data-key 一致 */
@@ -233,6 +270,16 @@ public class HidBridge {
             o.put("connected", d != null);
             o.put("peer", d != null && d.getName() != null ? d.getName() : "");
             o.put("name", adapter != null ? String.valueOf(adapter.getName()) : "");
+            try {
+                StringBuilder sb = new StringBuilder();
+                if (adapter != null && adapter.getBondedDevices() != null) {
+                    for (BluetoothDevice b : adapter.getBondedDevices()) {
+                        if (sb.length() > 0) sb.append(",");
+                        sb.append(b.getName());
+                    }
+                }
+                o.put("bonded", sb.toString());
+            } catch (Exception ignored) {}
             o.put("msg", lastMsg);
         } catch (Exception ignored) {}
         return o.toString();
@@ -334,6 +381,7 @@ public class HidBridge {
                     List<BluetoothDevice> devs = hid != null ? hid.getConnectedDevices() : null;
                     if (devs != null && !devs.isEmpty()) peer = devs.get(0);
                 } catch (Exception ignored) {}
+                if (peer == null) tryConnectBonded();
             } else {
                 lastMsg = "HID 应用已注销";
             }

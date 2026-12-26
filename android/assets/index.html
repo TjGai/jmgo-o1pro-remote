@@ -439,7 +439,7 @@ async function poll(){
 connBtn.addEventListener("click", () => {
   if (NATIVE) {
     try { window.AndroidRemote.openBluetoothSetup(); } catch(e) {}
-    toast("已就绪：请在投影仪「设置 → 蓝牙」里搜索并连接「坚果遥控器」（不要在手机蓝牙里连投影仪）");
+    toast("已发起：手机蓝牙名会变成「坚果遥控器」；若之前配对过会自动重连，否则请在投影仪「设置 → 蓝牙」里搜「坚果遥控器」并连接");
     return;
   }
   probe(true);
