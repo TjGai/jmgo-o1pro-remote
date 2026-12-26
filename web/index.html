@@ -119,7 +119,7 @@
         </button>
         <span class="mode-label">模式切换/关机</span>
       </div>
-      <button class="round" data-key="voice" aria-label="语音">
+      <button class="round" id="voiceBtn" aria-label="语音（按住说话）">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#e8ecf4" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
           <rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/>
         </svg>
@@ -178,7 +178,7 @@
     </div>
   </div>
 
-  <p class="hint">布局照原装遥控器：顶部「模式切换/关机」短按切主题、长按 0.8 秒弹关机确认；<br>机身右侧内是调焦键（+ / −），音量和调焦都支持按住连发；<br>连不上时点右上角「连接服务」重试。</p>
+  <p class="hint">顶部「模式切换/关机」：短按切主题；<b>长按 0.8 秒</b>弹关机确认菜单（约 15 秒倒计时，按「确定」立即关机、按「返回」取消）。<br>语音键：<b>按住说话</b>，松手结束。机身右侧内是调焦 + / −，音量和调焦都支持按住连发。<br>连不上时点右上角「连接服务」重试。</p>
 </div>
 <div id="toast" class="toast"></div>
 
@@ -187,7 +187,7 @@ const LABEL = {
   up:"方向上", down:"方向下", left:"方向左", right:"方向右", ok:"确定",
   back:"返回", home:"主页", menu:"菜单", settings:"设置", quick:"快捷菜单",
   vol_up:"音量+", vol_down:"音量−", focus_up:"调焦+", focus_down:"调焦−",
-  voice:"语音", theme:"切换主题", power:"关机"
+  voice:"语音", voice_start:"语音开始", voice_stop:"语音结束", theme:"切换主题", power:"关机"
 };
 let svcOk = false, online = false, connecting = false, apiBase = "", toastTimer = null;
 const $ = (s) => document.querySelector(s);
@@ -306,7 +306,28 @@ document.querySelectorAll("[data-repeat]").forEach(btn => {
   btn.addEventListener("contextmenu", e => e.preventDefault());
 });
 
-/* 模式切换：短按=切主题(704)；长按 0.8 秒=弹关机确认菜单(longpress 704) */
+/* 语音键：真实遥控器是按住说话 → 按下广播 NEAR_START 开始拾音，松手广播 NEAR_STOP 结束 */
+(function(){
+  const btn = $("#voiceBtn");
+  let holding = false;
+  const stop = () => {
+    if (!holding) return;
+    holding = false; btn.classList.remove("pressed");
+    send("voice_stop", {silent:true});
+  };
+  btn.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    if (holding) return;
+    if (!svcOk) { toast("服务未连接，点右上角「连接服务」", true); probe(false); return; }
+    if (!online) { toast("投影仪离线", true); return; }
+    holding = true; btn.classList.add("pressed");
+    send("voice_start", {silent:true}).then(ok => { if (ok) toast("语音已唤起：对着投影仪说话，松手结束"); });
+  });
+  ["pointerup","pointercancel","pointerleave","blur"].forEach(ev => btn.addEventListener(ev, stop));
+  btn.addEventListener("contextmenu", e => e.preventDefault());
+})();
+
+/* 模式切换：短按=切主题(704)；长按 0.8 秒=弹关机确认菜单(广播 POWER_DOWN) */
 (function(){
   const btn = $("#modeBtn");
   let timer = null, fired = false;
@@ -318,7 +339,7 @@ document.querySelectorAll("[data-repeat]").forEach(btn => {
     fired = false; btn.classList.add("pressed");
     timer = setTimeout(() => {
       fired = true; clear();
-      send("power", {long:true, label:"长按关机（已弹出确认菜单）"});
+      send("power", {long:true, label:"已弹关机确认菜单（确定=关机 返回=取消）"});
     }, 800);
   });
   const up = () => {

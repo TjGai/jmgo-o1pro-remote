@@ -27,12 +27,23 @@ KEYS = {
     "back": 4, "home": 3, "menu": 82, "settings": 605, "quick": 608,
     "vol_up": 24, "vol_down": 25,
     "focus_up": 601, "focus_down": 602,
-    "voice": 609,
     "theme": 704,   # 模式切换·短按：两个主题来回切
-    "power": 704,   # 模式切换·长按（配合 long=True）：弹关机确认菜单
+    "power": 704,   # 模式切换（长按语义见下：不用 keyevent，改发 POWER_DOWN 广播）
 }
 LONG_NAMES = {"power"}
-ALLOWED_CODES = set(KEYS.values())
+ALLOWED_CODES = set(KEYS.values()) | {609}
+
+# —— 两个 input keyevent 模拟不了的键（2026-12-26 用原装遥控器真实按键抓 logcat 定位）——
+# 1) 长按模式切换 → 厂商 PhoneWindowManager 按住 500ms 打 "jmgoPowerLongPress show shutdown menu"，
+#    然后给 SystemUI 发广播 jmgo.intent.action.POWER_DOWN → ShutdownDialog（带约 15 秒倒计时，
+#    倒计时结束会自动关机；按确定立即关机，按返回取消）。input keyevent --longpress 只有 3ms 假长按，
+#    触发不了这个计时，所以直接发同一条广播。
+# 2) 语音键 → 系统广播 com.jmgo.action.AI_VOICE，operate=NEAR_START（按下/开始拾音）
+#    / NEAR_STOP（松手/结束拾音），com.jmgo.ai.voice 收到后弹语音面板。真实遥控器是按住说话，
+#    所以前端也做成按住发 START、松手发 STOP；name="voice" 是单击兼容（START 后 180ms 自动 STOP）。
+POWER_DOWN_ACTION = "jmgo.intent.action.POWER_DOWN"
+VOICE_ACTION = "com.jmgo.action.AI_VOICE"
+VOICE_OPS = {"voice": "NEAR_START", "voice_start": "NEAR_START", "voice_stop": "NEAR_STOP"}
 
 
 def log(*a):
@@ -124,6 +135,21 @@ class Projector:
                 self._drop()
                 self._ensure().shell(cmd, timeout=6.0)  # 重连一次
             return code
+
+    def broadcast(self, action, operate=None):
+        """给投影仪发系统广播（长按关机菜单 / 语音键用，见文件顶部注释）。"""
+        cmd = f"am broadcast -a {action}"
+        if operate:
+            cmd += f" --es operate {operate}"
+        with self.lock:
+            try:
+                out = self._ensure().shell(cmd, timeout=8.0)
+            except Exception:
+                self._drop()
+                out = self._ensure().shell(cmd, timeout=8.0)  # 重连一次
+            if "Broadcast completed" not in out:
+                raise RuntimeError((out or "broadcast failed").strip()[:120])
+            return cmd
 
     def status(self):
         with self.lock:
@@ -227,6 +253,23 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"ok": False, "error": "bad json"}, 400)
         name = body.get("name")
         code = body.get("code")
+        # 语音键：广播 AI_VOICE（按住说话，见文件顶部注释）
+        if name in VOICE_OPS:
+            try:
+                PROJECTOR.broadcast(VOICE_ACTION, VOICE_OPS[name])
+                if name == "voice":   # 单击兼容：START 后 180ms 自动 STOP（等同真实短按）
+                    time.sleep(0.18)
+                    PROJECTOR.broadcast(VOICE_ACTION, "NEAR_STOP")
+                return self._json({"ok": True, "action": name})
+            except Exception as e:
+                return self._json({"ok": False, "error": str(e)}, 502)
+        # 长按关机：广播 POWER_DOWN → SystemUI 弹关机确认菜单（带倒计时）
+        if name == "power" and body.get("long"):
+            try:
+                PROJECTOR.broadcast(POWER_DOWN_ACTION)
+                return self._json({"ok": True, "action": "power_menu"})
+            except Exception as e:
+                return self._json({"ok": False, "error": str(e)}, 502)
         if name is not None:
             if name not in KEYS:
                 return self._json({"ok": False, "error": f"unknown key: {name}"}, 400)
