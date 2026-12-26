@@ -119,7 +119,7 @@
         </button>
         <span class="mode-label">模式切换/关机</span>
       </div>
-      <button class="round" id="voiceBtn" aria-label="语音（按住说话）">
+      <button class="round" id="voiceBtn" aria-label="语音（说话请用原装遥控器按住语音键）" title="语音（说话请用原装遥控器按住语音键）">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#e8ecf4" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
           <rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/>
         </svg>
@@ -178,7 +178,7 @@
     </div>
   </div>
 
-  <p class="hint">顶部「模式切换/关机」：短按切主题；<b>长按 0.8 秒</b>弹关机确认菜单（约 15 秒倒计时，按「确定」立即关机、按「返回」取消）。<br>语音键：<b>按住说话</b>，松手结束。机身右侧内是调焦 + / −，音量和调焦都支持按住连发。<br>连不上时点右上角「连接服务」重试。</p>
+  <p class="hint">顶部「模式切换/关机」：短按切主题；<b>长按 0.8 秒</b>弹关机确认菜单（约 15 秒倒计时，按「确定」立即关机、按「返回」取消）。<br>语音键：<b>只提示、不发送指令</b>；语音拾音只认原装遥控器，请用<b>原装遥控器按住语音键</b>说话（近场录音的音频源是遥控器麦克风，网页广播没有音频数据，一触发就报录音错误）。机身右侧内是调焦 + / −，音量和调焦都支持按住连发。<br>连不上时点右上角「连接服务」重试。</p>
 </div>
 <div id="toast" class="toast"></div>
 
@@ -306,24 +306,19 @@ document.querySelectorAll("[data-repeat]").forEach(btn => {
   btn.addEventListener("contextmenu", e => e.preventDefault());
 });
 
-/* 语音键：真实遥控器是按住说话 → 按下广播 NEAR_START 开始拾音，松手广播 NEAR_STOP 结束 */
+/* 语音键：只弹提示，不再向投影仪发任何指令。
+   实测结论：AI_VOICE NEAR_START 一触发录音（start record），约 1 秒后必报 20006
+   「record audio error」并播报"我走神了"——因为近场拾音的音频源是原装遥控器的麦克风
+   （蓝牙 HID → vr_bee_hidraw_daemon → vf_audio_hw 虚拟输入），网页广播没有音频数据。
+   即使 0.1~0.2 秒内补 NEAR_STOP 也拦不住（录音一旦起效就报错），所以这里只提示。 */
 (function(){
   const btn = $("#voiceBtn");
-  let holding = false;
-  const stop = () => {
-    if (!holding) return;
-    holding = false; btn.classList.remove("pressed");
-    send("voice_stop", {silent:true});
-  };
-  btn.addEventListener("pointerdown", (e) => {
+  btn.addEventListener("click", (e) => {
     e.preventDefault();
-    if (holding) return;
-    if (!svcOk) { toast("服务未连接，点右上角「连接服务」", true); probe(false); return; }
-    if (!online) { toast("投影仪离线", true); return; }
-    holding = true; btn.classList.add("pressed");
-    send("voice_start", {silent:true}).then(ok => { if (ok) toast("语音已唤起：对着投影仪说话，松手结束"); });
+    btn.classList.add("pressed");
+    setTimeout(() => btn.classList.remove("pressed"), 200);
+    toast("语音拾音只认原装遥控器：请用原装遥控器按住语音键说话");
   });
-  ["pointerup","pointercancel","pointerleave","blur"].forEach(ev => btn.addEventListener(ev, stop));
   btn.addEventListener("contextmenu", e => e.preventDefault());
 })();
 

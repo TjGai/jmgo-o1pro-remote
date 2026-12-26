@@ -39,8 +39,12 @@ ALLOWED_CODES = set(KEYS.values()) | {609}
 #    倒计时结束会自动关机；按确定立即关机，按返回取消）。input keyevent --longpress 只有 3ms 假长按，
 #    触发不了这个计时，所以直接发同一条广播。
 # 2) 语音键 → 系统广播 com.jmgo.action.AI_VOICE，operate=NEAR_START（按下/开始拾音）
-#    / NEAR_STOP（松手/结束拾音），com.jmgo.ai.voice 收到后弹语音面板。真实遥控器是按住说话，
-#    所以前端也做成按住发 START、松手发 STOP；name="voice" 是单击兼容（START 后 180ms 自动 STOP）。
+#    / NEAR_STOP（松手/结束拾音），com.jmgo.ai.voice 收到后弹语音面板。
+#    【实测结论】近场拾音的音频源是原装遥控器的麦克风（蓝牙 HID → vr_bee_hidraw_daemon →
+#    vf_audio_hw 虚拟输入），网页广播没有音频数据，NEAR_START 一旦起效（start record）约 1 秒后
+#    必报 20006「record audio error」并播报"我走神了"；即使 0.1~0.2 秒内补 NEAR_STOP 也拦不住。
+#    只有原装遥控器按住语音键才能真正拾音 → 前端语音键已改为只弹提示、不调用本分支。
+#    voice / voice_start / voice_stop 仅保留作调试/逆向复现用，正常使用不要调用。
 POWER_DOWN_ACTION = "jmgo.intent.action.POWER_DOWN"
 VOICE_ACTION = "com.jmgo.action.AI_VOICE"
 VOICE_OPS = {"voice": "NEAR_START", "voice_start": "NEAR_START", "voice_stop": "NEAR_STOP"}
@@ -257,8 +261,8 @@ class Handler(BaseHTTPRequestHandler):
         if name in VOICE_OPS:
             try:
                 PROJECTOR.broadcast(VOICE_ACTION, VOICE_OPS[name])
-                if name == "voice":   # 单击兼容：START 后 180ms 自动 STOP（等同真实短按）
-                    time.sleep(0.18)
+                if name == "voice":   # 调试用瞬时唤起：START 后 120ms 补 STOP（注意：仍可能触发 20006）
+                    time.sleep(0.12)
                     PROJECTOR.broadcast(VOICE_ACTION, "NEAR_STOP")
                 return self._json({"ok": True, "action": name})
             except Exception as e:
