@@ -265,7 +265,7 @@ async function poll(){
   } catch(e) {
     online = false;
     $("#dot").className = "dot off";
-    $("#stext").textContent = "服务未连接";
+    $("#stext").textContent = location.protocol === "file:" ? "请通过 http://localhost:8765 打开" : "服务未连接";
   }
 }
 poll(); setInterval(poll, 5000);
