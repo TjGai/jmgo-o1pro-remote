@@ -195,14 +195,16 @@ function nativeStatus(){
   try { return JSON.parse(window.AndroidRemote.getStatus()); } catch(e) { return {bt:false, connected:false, msg:""}; }
 }
 
-/* ---- 按键映射：默认值 + 调试录入覆盖（localStorage）。每个按钮可单独重绑到某个 Consumer usage 或键盘 usage ---- */
+/* ---- 按键映射：默认值 + 调试录入覆盖（localStorage）。binding 可为 {con:usage} / {kb:usage} / {btn:1..8} ---- */
 const CON_USAGES = [0x30,0x40,0x42,0x43,0x44,0x45,0x84,0xBC,0xBD,0xBE,0xBF,0xE2,0xE9,0xEA,0x18A,0x192,0x194,0x221,0x223,0x224,0x225,0x226,0x227,0x22A,0xC1];
 const DEFAULT_MAP = {
   up:{kb:0x52}, down:{kb:0x51}, left:{kb:0x50}, right:{kb:0x4F}, ok:{kb:0x28}, back:{kb:0x29},
   home:{con:0x223}, menu:{con:0x40}, vol_up:{con:0xE9}, vol_down:{con:0xEA},
-  voice:{con:0xBC}, focus_up:{con:0xBD}, focus_down:{con:0xBE},
-  settings:{con:0x18A}, quick:{con:0xBF}, theme:{con:0xC1}, power:{con:0x30}
+  voice:{con:0xBC},
+  focus_up:{btn:1}, focus_down:{btn:2},
+  settings:{btn:3}, quick:{btn:4}, theme:{btn:5}, power:{btn:5}
 };
+const LONG_HOLD = { home: 900, settings: 1000, theme: 650 };  // 实测阈值：主页 700ms / 设置 850ms / 模式切换 500ms，留余量
 const MAP_STORE = "jmgo_keymap_v1";
 function loadOverrides(){ try { return JSON.parse(localStorage.getItem(MAP_STORE) || "{}") || {}; } catch(e){ return {}; } }
 function saveOverride(name, m){
@@ -212,7 +214,10 @@ function keyMap(name){ const o = loadOverrides(); return o[name] || DEFAULT_MAP[
 function hexU(u){ return "0x" + u.toString(16).toUpperCase(); }
 function bindText(m){
   if (!m) return "未绑定";
-  return (typeof m.con === "number" ? "Consumer " + hexU(m.con) : "键盘 " + hexU(m.kb));
+  if (typeof m.con === "number") return "Consumer " + hexU(m.con);
+  if (typeof m.kb === "number") return "键盘 " + hexU(m.kb);
+  if (typeof m.btn === "number") return "Button " + m.btn;
+  return "未绑定";
 }
 let svcOk = false, online = false, connecting = false, apiBase = "", toastTimer = null;
 const $ = (s) => document.querySelector(s);
@@ -317,6 +322,8 @@ async function send(name, opts){
         ok = bit >= 0 && window.AndroidRemote.sendCon(bit);
       } else if (m && typeof m.kb === "number") {
         ok = window.AndroidRemote.sendKb(m.kb);
+      } else if (m && typeof m.btn === "number") {
+        ok = window.AndroidRemote.sendBtn(m.btn);
       } else {
         ok = window.AndroidRemote.sendKey(name);
       }
@@ -345,10 +352,65 @@ async function send(name, opts){
   }
 }
 
+/* 安卓原生长按：按住当前绑定 ≥ 阈值后松开（不是另发一个键码，投影仪自己靠重复次数/定时器识别）
+   home 3 ≥700ms → 多任务；settings 605 ≥850ms → 自动对焦；theme 704 ≥500ms → 关机确认 */
+function sendLong(name, label){
+  const m = keyMap(name), ms = LONG_HOLD[name] || 800;
+  if (NATIVE) {
+    const st = nativeStatus();
+    if (!st.connected) { toast(st.bt ? "还没连上投影仪：点右上角「蓝牙连接」" : "蓝牙未开启：点右上角「蓝牙连接」", true); return false; }
+    let ok = false;
+    try {
+      try { if (window.AndroidRemote.logTap) window.AndroidRemote.logTap(name + "_long", bindText(m)); } catch(e){}
+      if (m && typeof m.con === "number") {
+        const bit = CON_USAGES.indexOf(m.con);
+        ok = bit >= 0 && window.AndroidRemote.holdCon(bit, ms);
+      } else if (m && typeof m.kb === "number") {
+        ok = window.AndroidRemote.holdKb(m.kb, ms);
+      } else if (m && typeof m.btn === "number") {
+        ok = window.AndroidRemote.holdBtn(m.btn, ms);
+      }
+    } catch(e) { ok = false; }
+    if (!ok) { toast("长按发送失败（先点右上角「蓝牙连接」）", true); return false; }
+    toast(label || "已长按：" + (LABEL[name] || name));
+    buzz();
+    return true;
+  }
+  return send(name, {long:true, label:label});
+}
+
 /* 普通点按键 */
+let longSuppress = {};
 document.querySelectorAll("[data-key]").forEach(btn => {
-  btn.addEventListener("click", () => send(btn.dataset.key));
+  btn.addEventListener("click", () => {
+    const k = btn.dataset.key;
+    if (longSuppress[k]) { longSuppress[k] = false; return; }
+    send(k);
+  });
 });
+
+/* 长按副功能（原装遥控器实测）：主页 3 ≥700ms → 多任务切换/关闭画面；设置 605 ≥850ms → 自动对焦 */
+(function(){
+  const items = [
+    ['[data-key="home"]', 'home', 750, '已长按主页 → 多任务切换/关闭画面'],
+    ['[data-key="settings"]', 'settings', 950, '已长按设置 → 自动对焦']
+  ];
+  items.forEach(([sel, name, ms, label]) => {
+    const btn = $(sel);
+    if (!btn) return;
+    let timer = null, fired = false;
+    const clear = () => { clearTimeout(timer); timer = null; btn.classList.remove("pressed"); };
+    btn.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      fired = false; btn.classList.add("pressed");
+      timer = setTimeout(() => { fired = true; longSuppress[name] = true; clear(); sendLong(name, label); }, ms);
+    });
+    const up = () => { if (fired) { fired = false; return; } if (timer) clear(); };
+    btn.addEventListener("pointerup", up);
+    ["pointercancel","pointerleave"].forEach(ev => btn.addEventListener(ev, () => { if (!fired) clear(); }));
+    btn.addEventListener("contextmenu", e => e.preventDefault());
+  });
+})();
 
 /* 按住连发：音量± / 调焦± */
 document.querySelectorAll("[data-repeat]").forEach(btn => {
@@ -443,20 +505,18 @@ document.querySelectorAll("[data-repeat]").forEach(btn => {
   btn.addEventListener("contextmenu", e => e.preventDefault());
 })();
 
-/* 模式切换：短按=切主题(704)；长按 0.8 秒=弹关机确认菜单(广播 POWER_DOWN) */
+/* 模式切换：短按=切主题(704)；长按 500ms=弹关机确认菜单(广播 POWER_DOWN, zhangfan debug jmgoPowerLongPress) */
 (function(){
   const btn = $("#modeBtn");
   let timer = null, fired = false;
   const clear = () => { clearTimeout(timer); timer = null; btn.classList.remove("pressed"); };
   btn.addEventListener("pointerdown", (e) => {
     e.preventDefault();
-    if (!svcOk) { toast("服务未连接，点右上角「连接服务」", true); probe(false); return; }
-    if (!online) { toast("投影仪离线", true); return; }
     fired = false; btn.classList.add("pressed");
     timer = setTimeout(() => {
       fired = true; clear();
-      send("power", {long:true, label:"已弹关机确认菜单（确定=关机 返回=取消）"});
-    }, 800);
+      sendLong(NATIVE ? "theme" : "power", "已弹关机确认菜单（确定=关机 返回=取消）");
+    }, 650);
   });
   const up = () => {
     if (fired) { fired = false; return; }
@@ -497,7 +557,7 @@ if (NATIVE) {
   d.style.cssText = "max-width:420px;margin:0 auto 14px;padding:6px 10px;border-radius:8px;background:rgba(255,255,255,.06);color:#8b93a7;font-size:11px;line-height:1.6;word-break:break-all;text-align:center;";
   document.body.insertBefore(d, toastEl);
   const h = document.querySelector(".hint");
-  if (h) h.innerHTML = '<b>连接方向（关键）</b>：手机当「遥控器」，要由<b>投影仪来连手机</b>，别在手机系统蓝牙里连投影仪（那样只会连成播放设备，发不了按键）。<br>步骤：点右上角「<b>蓝牙连接</b>」→ 手机弹出权限/「允许被附近设备发现」都选允许 → 在投影仪「<b>设置 → 蓝牙</b>」里搜索并连接「<b>坚果遥控器</b>」→ 左上角变绿即成功。连上后所有按键直接走蓝牙（<b>不需要电脑、不需要 WiFi</b>）。<br><b>⚠️ 配对和连接期间手机要停在本 App 界面（已自动保持亮屏），锁屏/切走/划掉 App 会让 HID 失效，投影仪就只会把手机当音箱连（显示已连接但发不了按键）。</b><br>语音键：<b>点一下</b>=手机外放替你喊唤醒词「坚果坚果」，投影仪听到后真唤醒，随后直接说指令；<b>长按 0.6 秒</b>=录自己的唤醒词。模式切换键：短按切主题，<b>长按 0.8 秒</b>弹关机确认菜单。音量和调焦支持按住连发。';
+  if (h) h.innerHTML = '<b>连接方向（关键）</b>：手机当「遥控器」，要由<b>投影仪来连手机</b>，别在手机系统蓝牙里连投影仪（那样只会连成播放设备，发不了按键）。<br>步骤：点右上角「<b>蓝牙连接</b>」→ 手机弹出权限/「允许被附近设备发现」都选允许 → 在投影仪「<b>设置 → 蓝牙</b>」里搜索并连接「<b>坚果遥控器</b>」→ 左上角变绿即成功。连上后所有按键直接走蓝牙（<b>不需要电脑、不需要 WiFi</b>）。<br><b>⚠️ 配对和连接期间手机要停在本 App 界面（已自动保持亮屏），锁屏/切走/划掉 App 会让 HID 失效，投影仪就只会把手机当音箱连（显示已连接但发不了按键）。</b><br>语音键：<b>点一下</b>=手机外放替你喊唤醒词「坚果坚果」，投影仪听到后真唤醒，随后直接说指令；<b>长按 0.6 秒</b>=录自己的唤醒词。<br>长按副功能：<b>主页 0.75 秒</b>=多任务切换/关闭画面；<b>设置 0.95 秒</b>=自动对焦；<b>模式切换 0.65 秒</b>=弹关机确认菜单。音量和调焦支持按住连发。';
 }
 
 /* ===== 调试录入面板：仅调试版（getStatus().debug === true）显示，正式版无此面板 ===== */
@@ -565,7 +625,8 @@ if (NATIVE) {
       + '<div style="color:#8b93a7;margin-bottom:10px">当前：' + bindText(m) + (custom ? '（已录入）' : '（默认）') + '</div>'
       + '<div style="background:rgba(255,255,255,.06);border-radius:10px;padding:10px 12px;margin-bottom:12px">'
       + '① 看着投影仪，点下面任意候选码会<b>立刻发出一次</b>：哪个让投影仪出现「' + label + '」该有的效果，就点它绑定。<br>'
-      + '② 或按<b>原装遥控器</b>上对应的键，电脑端抓包会告诉你代码（如 <b>0x84</b>），回来点同名格子即可。</div>';
+      + '② 或按<b>原装遥控器</b>上对应的键，电脑端抓包会告诉你代码（如 <b>0x84</b>），回来点同名格子即可。<br>'
+      + '③ <b>Button 1~8</b> 是新增的 Button 页 Report 3，专用于 601 调焦+/602 调焦-/605 设置/608 快捷菜单/704 模式切换 这 5 个厂商键（Consumer 页到不了）。</div>';
     ov.appendChild(head);
     const grid = document.createElement("div");
     grid.style.cssText = "display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:14px";
@@ -583,6 +644,26 @@ if (NATIVE) {
       grid.appendChild(b);
     });
     ov.appendChild(grid);
+    const btitle = document.createElement("div");
+    btitle.style.cssText = "font-size:13px;font-weight:800;margin:4px 0 8px;color:#c8d0e4";
+    btitle.textContent = "Button 页（Report 3，按钮 1~8 → 坚果自定义键）";
+    ov.appendChild(btitle);
+    const bgrid = document.createElement("div");
+    bgrid.style.cssText = "display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:14px";
+    for (let n = 1; n <= 8; n++) {
+      const b = document.createElement("button");
+      b.textContent = "Button " + n;
+      const active = m && m.btn === n;
+      b.style.cssText = "padding:10px 0;border-radius:10px;font-size:12px;font-weight:700;border:1px solid " + (active ? "#7ee2a8" : "rgba(255,255,255,.18)") + ";background:" + (active ? "rgba(126,226,168,.18)" : "rgba(255,255,255,.06)") + ";color:" + (active ? "#7ee2a8" : "#e8ecf4");
+      b.onclick = () => {
+        saveOverride(name, {btn: n});
+        let ok = false; try { ok = window.AndroidRemote.sendBtn(n); } catch(e){}
+        toast(ok ? "已绑定 " + label + " → Button " + n + "，已试发一次" : "已保存，但发送失败（先连上蓝牙）", !ok);
+        renderDetail(name, label);
+      };
+      bgrid.appendChild(b);
+    }
+    ov.appendChild(bgrid);
     const back = document.createElement("button");
     back.textContent = "← 返回按钮列表";
     back.style.cssText = btnCss + ";width:100%;margin-bottom:8px";

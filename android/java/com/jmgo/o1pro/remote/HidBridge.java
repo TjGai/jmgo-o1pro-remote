@@ -45,17 +45,24 @@ public class HidBridge {
 
     // 原装遥控器 HID Report Descriptor（131 字节，从投影仪 /sys/.../report_descriptor 读出）
     // Report 1：键盘 8 字节数组（modifier + 6 key usage）
-    // Report 2：Consumer 32 位位图（媒体键/厂商键）
+    // Report 2：Consumer 32 位位图（媒体键/标准键）
+    // Report 3：Button 页 8 位位图（按钮 1~8）——内核 hid-input 映射成 BTN_0..BTN_5（Linux 256..261），
+    //           再经投影仪 Generic.kl 变成坚果自定义键 FOUCS_POSITIVE/FOUCS_REVERSE/CUSTOM_KEY/FAST_MENU，
+    //           这是 601 调焦+/602 调焦-/605 设置/608 快捷菜单/704 模式切换 唯一能走通的 HID 通道
+    //           （Consumer 页 usage 到不了 255~261 这些号，见 docs/06-按键抓取.md 第六轮）
     // Report 0x5A：厂商自定义 255 字节（原装遥控器语音音频流，App 不用）
     private static final String DESC_HEX =
             "05010906a10105070906a101850195087508150025ff190029ff8100c0050c0901a1018502"
             + "1500250175019520093009400942094309440945098409bc09bd09be09bf09e209e909ea"
             + "0a8a010a92010a94010a21020a23020a24020a25020a26020a27020a2a0209c18102c0"
-            + "0600ff0900a101855a95ff7508150025ff190029ff8100c0c0";
+            + "0600ff0900a101855a95ff7508150025ff190029ff8100c0"
+            + "05090901a10185031901290815002501750195088102c0"
+            + "c0";
     private static final byte[] DESCRIPTOR = hex(DESC_HEX);
 
     private static final int R_KB = 1;   // 键盘 report
     private static final int R_CON = 2;  // consumer 位图 report
+    private static final int R_BTN = 3;  // Button 页位图 report（按钮 1..8 → bit0..bit7）
 
     // Consumer 位图里各 usage 的 bit 序号（按 descriptor 中 usage 的列出顺序，LSB 起）
     private static final int B_POWER = 0;    // 0x0C0030 Power
@@ -99,16 +106,17 @@ public class HidBridge {
         KEYS.put("vol_up", new Object[]{R_CON, con(B_VOLUP)}); // -> KEY_VOLUMEUP(115) -> 24
         KEYS.put("vol_down", new Object[]{R_CON, con(B_VOLDN)}); // -> KEY_VOLUMEDOWN(114) -> 25
 
-        // 厂商定制键：descriptor 里 7 个非标准 consumer usage 对应 Generic.kl 的 7 个定制键
-        // （MIC_KEY / FOUCS_POSITIVE / FOUCS_REVERSE / CUSTOM_KEY / FAST_MENU / LUNA_SLEEP / JMGO_POWER）。
-        // 下面是一版按 descriptor 顺序的推断映射，待用原装遥控器抓包校准后固定。
-        KEYS.put("voice", new Object[]{R_CON, con(B_UBC)});      // 语音 609 <- MIC_KEY(255)
-        KEYS.put("focus_up", new Object[]{R_CON, con(B_UBD)});   // 调焦+ 601 <- FOUCS_POSITIVE(256)
-        KEYS.put("focus_down", new Object[]{R_CON, con(B_UBE)}); // 调焦- 602 <- FOUCS_REVERSE(257)
-        KEYS.put("settings", new Object[]{R_CON, con(B_U18A)});  // 设置 605 <- CUSTOM_KEY(258)
-        KEYS.put("quick", new Object[]{R_CON, con(B_UBF)});      // 快捷菜单 608 <- FAST_MENU(259)
-        KEYS.put("theme", new Object[]{R_CON, con(B_UC1)});      // 模式切换 704 <- LUNA_SLEEP(262)
-        KEYS.put("power", new Object[]{R_CON, con(B_POWER)});    // 长按关机 <- JMGO_POWER(116) / Power
+        // 厂商定制键：必须走 Report 3（Button 页 1~8）才能命中投影仪 Generic.kl 的
+        // FOUCS_POSITIVE(256)/FOUCS_REVERSE(257)/CUSTOM_KEY(258)/FAST_MENU(259)/BUTTON_5(260)/CUSTOM_KEY(261)，
+        // 对应实测 keyCode：601 调焦+ / 602 调焦- / 605 设置 / 608 快捷菜单 / 704 模式切换。
+        // 由于坚果把两个 258/261 都命名 CUSTOM_KEY，btn3..btn6 的精确归属需在调试录入面板实测后定死。
+        KEYS.put("voice", new Object[]{R_CON, con(B_UBC)});      // 语音不走 keyCode，走 playWake 外放唤醒词
+        KEYS.put("focus_up", new Object[]{R_BTN, btn(1)});       // 调焦+ 601 <- FOUCS_POSITIVE(256)
+        KEYS.put("focus_down", new Object[]{R_BTN, btn(2)});     // 调焦- 602 <- FOUCS_REVERSE(257)
+        KEYS.put("settings", new Object[]{R_BTN, btn(3)});       // 设置 605 <- CUSTOM_KEY(258)
+        KEYS.put("quick", new Object[]{R_BTN, btn(4)});          // 快捷菜单 608 <- FAST_MENU(259)
+        KEYS.put("theme", new Object[]{R_BTN, btn(5)});          // 模式切换 704 <- BUTTON_5(260)
+        KEYS.put("power", new Object[]{R_BTN, btn(5)});          // 关机 = 长按 704（由 JS 传 hold 时长）
     }
 
     public HidBridge(Activity a) {
@@ -325,7 +333,24 @@ public class HidBridge {
         }
     }
 
-    /** 调试录入用：直接发 Consumer 位图 Report 2 的某一位（bit 0..24，按 descriptor 顺序） */
+    /** 长按专用：按下后持续 ms 毫秒再发送全 0 释放，让投影仪收到内核自动重复/长按定时器 */
+    private boolean sendHold(int id, byte[] data, int ms) {
+        final BluetoothHidDevice h = hid;
+        final BluetoothDevice dev = peer;
+        if (h == null || dev == null || !registered || data == null) return false;
+        try {
+            if (!h.sendReport(dev, id, data)) return false;
+            final byte[] up = new byte[data.length];
+            ui.postDelayed(new Runnable() {
+                public void run() {
+                    try { h.sendReport(dev, id, up); } catch (Exception ignored) {}
+                }
+            }, Math.max(60, ms));
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
     @JavascriptInterface
     public boolean sendCon(int bit) {
         if (bit < 0 || bit > 24) return false;
@@ -338,6 +363,37 @@ public class HidBridge {
     public boolean sendKb(int usage) {
         android.util.Log.i("JMGO_KEY", "SEND kb usage=0x" + Integer.toHexString(usage & 0xff).toUpperCase());
         return send(R_KB, kb(usage & 0xff));
+    }
+
+    /** Report 3 Button 页：直接发按钮 1..8（命中投影仪 Generic.kl 256..263 的坚果自定义键） */
+    @JavascriptInterface
+    public boolean sendBtn(int n) {
+        if (n < 1 || n > 8) return false;
+        android.util.Log.i("JMGO_KEY", "SEND btn=" + n);
+        return send(R_BTN, btn(n));
+    }
+
+    /** 长按能力：按住 Consumer 位 ms 毫秒后松开（主页 3 ≥700ms → 多任务） */
+    @JavascriptInterface
+    public boolean holdCon(int bit, int ms) {
+        if (bit < 0 || bit > 24) return false;
+        android.util.Log.i("JMGO_KEY", "HOLD con bit=" + bit + " ms=" + ms);
+        return sendHold(R_CON, con(bit), ms);
+    }
+
+    /** 长按能力：按住键盘 usage ms 毫秒后松开 */
+    @JavascriptInterface
+    public boolean holdKb(int usage, int ms) {
+        android.util.Log.i("JMGO_KEY", "HOLD kb usage=0x" + Integer.toHexString(usage & 0xff).toUpperCase() + " ms=" + ms);
+        return sendHold(R_KB, kb(usage & 0xff), ms);
+    }
+
+    /** 长按能力：按住 Button 页按钮 ms 毫秒后松开（设置 605 ≥850ms → 自动对焦；模式切换 704 ≥500ms → 关机确认） */
+    @JavascriptInterface
+    public boolean holdBtn(int n, int ms) {
+        if (n < 1 || n > 8) return false;
+        android.util.Log.i("JMGO_KEY", "HOLD btn=" + n + " ms=" + ms);
+        return sendHold(R_BTN, btn(n), ms);
     }
 
     /** 网页每次点按钮时记一条日志（供电脑端 adb logcat -s JMGO_KEY 读取，按时间顺序对齐） */
@@ -503,6 +559,10 @@ public class HidBridge {
 
     private static byte[] kb(int usage) {
         return new byte[]{0, 0, (byte) usage, 0, 0, 0, 0, 0};
+    }
+
+    private static byte[] btn(int n) {
+        return new byte[]{(byte) (1 << (n - 1))};
     }
 
     private static byte[] con(int bit) {
