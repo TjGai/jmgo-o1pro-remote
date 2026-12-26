@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0f1115">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>坚果 O1 Pro 遥控器</title>
+<style>
+  :root{
+    --bg:#0f1115; --panel:#1a1d24; --panel2:#232733; --line:#2e3442;
+    --txt:#eef1f6; --sub:#9aa3b2; --accent:#3d7bfd; --ok:#38c172; --bad:#e5534b;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+    user-select:none;-webkit-user-select:none;touch-action:manipulation;overscroll-behavior:none}
+  .app{max-width:460px;margin:0 auto;min-height:100%;display:flex;flex-direction:column;
+    padding:calc(10px + env(safe-area-inset-top)) 14px calc(14px + env(safe-area-inset-bottom));gap:14px}
+  header{display:flex;align-items:center;justify-content:space-between;padding:2px 4px}
+  .title{font-size:17px;font-weight:600;letter-spacing:.5px}
+  .status{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--sub)}
+  .dot{width:9px;height:9px;border-radius:50%;background:#666;box-shadow:0 0 0 3px rgba(255,255,255,.06)}
+  .dot.on{background:var(--ok)} .dot.off{background:var(--bad)}
+  .toast{position:fixed;left:50%;top:calc(12px + env(safe-area-inset-top));transform:translate(-50%,-60px);
+    background:var(--panel2);border:1px solid var(--line);color:var(--txt);padding:8px 16px;border-radius:999px;
+    font-size:14px;opacity:0;transition:.2s;pointer-events:none;z-index:9;white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis}
+  .toast.show{opacity:1;transform:translate(-50%,0)}
+  .toast.err{border-color:var(--bad);color:#ffb4ae}
+
+  button{font:inherit;color:var(--txt);border:1px solid var(--line);background:var(--panel);
+    border-radius:16px;cursor:pointer;transition:transform .06s,background .12s,border-color .12s}
+  button:active,.pressed{background:var(--accent)!important;border-color:#6ea0ff!important;transform:scale(.96)}
+  button:disabled{opacity:.38}
+
+  .funcs{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+  .fn{height:58px;border-radius:50%;font-size:14px;font-weight:600;padding:0}
+  .fn[data-key="quick"]{font-size:13px}
+
+  .mid{flex:1;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px;padding:4px 0}
+  .rocker{display:flex;flex-direction:column;gap:10px;height:100%;max-height:280px;justify-content:center}
+  .rk{flex:1;min-height:84px;border-radius:22px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:15px;font-weight:600}
+  .rk b{font-size:26px;line-height:1;font-weight:700}
+  .rk small{font-size:11px;color:var(--sub);font-weight:400}
+
+  .dpad{display:grid;grid-template-columns:repeat(3,74px);grid-template-rows:repeat(3,74px);gap:6px;
+    background:var(--panel);border:1px solid var(--line);border-radius:50%;padding:8px}
+  .dp{border-radius:50%;font-size:22px;padding:0;display:flex;align-items:center;justify-content:center;background:var(--panel2)}
+  .dp.up{grid-area:1/2} .dp.left{grid-area:2/1} .dp.ok{grid-area:2/2;font-size:19px;font-weight:700;background:#2a3140}
+  .dp.right{grid-area:2/3} .dp.down{grid-area:3/2}
+
+  .bottom{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+  .big{height:76px;border-radius:20px;font-size:17px;font-weight:700;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
+  .big small{font-size:11px;font-weight:400;color:var(--sub)}
+  .big.theme{background:#20304d;border-color:#2f4a78}
+  .big.power{background:#3a1f22;border-color:#5c2b30}
+  .big.power:active,.big.power.pressed{background:#a12b34!important;border-color:#e5534b!important}
+  .hint{text-align:center;font-size:12px;color:var(--sub);margin:-4px 0 0}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="title">坚果 O1 Pro 遥控器</div>
+    <div class="status"><span id="dot" class="dot"></span><span id="stext">连接中…</span></div>
+  </header>
+
+  <section class="funcs">
+    <button class="fn" data-key="back">返回</button>
+    <button class="fn" data-key="home">主页</button>
+    <button class="fn" data-key="menu">菜单</button>
+    <button class="fn" data-key="settings">设置</button>
+    <button class="fn" data-key="quick">快捷菜单</button>
+  </section>
+
+  <section class="mid">
+    <div class="rocker">
+      <button class="rk" data-repeat="vol_up">音量<b>+</b><small>可按住</small></button>
+      <button class="rk" data-repeat="vol_down">音量<b>−</b><small>可按住</small></button>
+    </div>
+
+    <div class="dpad">
+      <button class="dp up" data-key="up" aria-label="上">▲</button>
+      <button class="dp left" data-key="left" aria-label="左">◀</button>
+      <button class="dp ok" data-key="ok" aria-label="确定">确定</button>
+      <button class="dp right" data-key="right" aria-label="右">▶</button>
+      <button class="dp down" data-key="down" aria-label="下">▼</button>
+    </div>
+
+    <div class="rocker">
+      <button class="rk" data-repeat="focus_up">调焦<b>+</b><small>可按住</small></button>
+      <button class="rk" data-repeat="focus_down">调焦<b>−</b><small>可按住</small></button>
+    </div>
+  </section>
+
+  <section class="bottom">
+    <button class="big voice" data-key="voice">语音</button>
+    <button class="big theme" data-key="theme">切换主题</button>
+    <button class="big power" id="powerBtn">关机<small>长按 0.8 秒</small></button>
+  </section>
+  <p class="hint">点按即发送 · 音量/调焦可按住连发 · 关机需长按后确认</p>
+</div>
+<div id="toast" class="toast"></div>
+
+<script>
+const LABEL = {
+  up:"方向上", down:"方向下", left:"方向左", right:"方向右", ok:"确定",
+  back:"返回", home:"主页", menu:"菜单", settings:"设置", quick:"快捷菜单",
+  vol_up:"音量+", vol_down:"音量−", focus_up:"调焦+", focus_down:"调焦−",
+  voice:"语音", theme:"切换主题", power:"关机"
+};
+let online = true, toastTimer = null;
+const $ = (s) => document.querySelector(s);
+const toastEl = $("#toast");
+
+function toast(msg, err){
+  toastEl.textContent = msg;
+  toastEl.classList.toggle("err", !!err);
+  toastEl.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove("show"), 1400);
+}
+function buzz(ms){ try{ navigator.vibrate && navigator.vibrate(ms||12); }catch(e){} }
+
+async function send(name, opts){
+  opts = opts || {};
+  if (!online) { toast("投影仪未连接", true); return false; }
+  try {
+    const r = await fetch("/api/key", {
+      method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify(Object.assign({name}, opts))
+    });
+    const j = await r.json();
+    if (!j.ok) throw new Error(j.error || "发送失败");
+    if (!opts.silent) toast("已发送：" + (opts.label || LABEL[name] || name));
+    buzz();
+    return true;
+  } catch(e) {
+    toast("发送失败：" + (e.message || "网络错误"), true);
+    return false;
+  }
+}
+
+/* 普通点按键 */
+document.querySelectorAll("[data-key]").forEach(btn => {
+  btn.addEventListener("click", () => send(btn.dataset.key));
+});
+
+/* 按住连发键：音量 / 调焦 */
+document.querySelectorAll("[data-repeat]").forEach(btn => {
+  const name = btn.dataset.repeat;
+  let timer = null, holding = false;
+  const stop = () => { holding = false; clearInterval(timer); timer = null; btn.classList.remove("pressed"); };
+  const start = (e) => {
+    e.preventDefault();
+    if (holding) return;
+    holding = true; btn.classList.add("pressed");
+    send(name, {silent:true}).then(ok => { if (ok) toast("已发送：" + LABEL[name]); });
+    timer = setInterval(() => { send(name, {silent:true}); }, 130);
+  };
+  btn.addEventListener("pointerdown", start);
+  ["pointerup","pointercancel","pointerleave","blur"].forEach(ev => btn.addEventListener(ev, stop));
+  btn.addEventListener("contextmenu", e => e.preventDefault());
+});
+
+/* 关机键：长按 0.8 秒 → 弹出关机确认菜单 */
+(function(){
+  const btn = $("#powerBtn");
+  let timer = null, fired = false;
+  const cancel = () => { clearTimeout(timer); timer = null; btn.classList.remove("pressed"); };
+  btn.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    if (!online) { toast("投影仪未连接", true); return; }
+    fired = false; btn.classList.add("pressed");
+    timer = setTimeout(() => {
+      fired = true; btn.classList.remove("pressed");
+      send("power", {long:true, label:"长按关机（已弹出确认菜单）"});
+    }, 800);
+  });
+  ["pointerup","pointercancel","pointerleave"].forEach(ev => btn.addEventListener(ev, () => {
+    if (timer && !fired) { cancel(); toast("要关机请长按 0.8 秒"); }
+    else cancel();
+  }));
+  btn.addEventListener("contextmenu", e => e.preventDefault());
+})();
+
+/* 状态轮询 */
+async function poll(){
+  try {
+    const r = await fetch("/api/status", {cache:"no-store"});
+    const j = await r.json();
+    online = !!j.connected;
+    $("#dot").className = "dot " + (online ? "on" : "off");
+    $("#stext").textContent = online ? "已连接" : "离线";
+  } catch(e) {
+    online = false;
+    $("#dot").className = "dot off";
+    $("#stext").textContent = "服务未连接";
+  }
+}
+poll(); setInterval(poll, 5000);
+document.addEventListener("gesturestart", e => e.preventDefault());
+</script>
+</body>
+</html>
