@@ -474,15 +474,20 @@ document.querySelectorAll("[data-repeat]").forEach(btn => {
       recOn = false;
       const secs = parseFloat(len) || 0;
       const ms = Date.now() - startedAt;
-      if (secs > 0.2 || ms > 300) toast("已录音 " + (secs > 0 ? secs.toFixed(1) : (ms/1000).toFixed(1)) + " 秒（手机上）；识别请对投影仪说「坚果坚果」");
+      if (ms >= 600) toast("已录音 " + (secs > 0 ? secs.toFixed(1) : (ms/1000).toFixed(1)) + " 秒（手机上）");
     } else {
       toast("已发送语音键（未录到音：检查麦克风权限）");
     }
   };
+  // 只在「真正松手」时停止：pointerup / pointercancel（系统取消）。
+  // 不再监听 pointerleave —— 按住时手指稍微滑一下就会离开按钮，导致投影仪侧 NEAR_STOP 提前发出（实测 36ms）。
   btn.addEventListener("pointerup", up);
   btn.addEventListener("pointercancel", up);
-  btn.addEventListener("pointerleave", up);
   btn.addEventListener("contextmenu", e => e.preventDefault());
+  // 手指滑出按钮很常见：把 pointer 锁定在按钮上，避免产生 leave 事件
+  btn.addEventListener("pointerdown", (e) => {
+    try { if (btn.setPointerCapture && e.pointerId != null) btn.setPointerCapture(e.pointerId); } catch(_) {}
+  });
 })();
 
 /* 模式切换：短按=切主题(704)；长按 500ms=弹关机确认菜单(广播 POWER_DOWN, zhangfan debug jmgoPowerLongPress) */
