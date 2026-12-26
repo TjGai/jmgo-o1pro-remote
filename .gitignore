@@ -1,0 +1,13 @@
+.DS_Store
+node_modules/
+dist/
+*.log
+# 抓包与反编译材料不入库（合规红线）
+captures/
+apk/
+*.pcap
+*.pcapng
+*.har
+*.apk
+*.xapk
+.env
