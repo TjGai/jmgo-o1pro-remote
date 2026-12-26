@@ -17,7 +17,7 @@ android/
 ```
 
 界面直接复用网页版 `web/index.html`：页面里判断 `window.AndroidRemote` 是否存在——
-存在就走蓝牙桥（`sendKey / sendCon / sendKb / sendBtn / holdCon / holdKb / holdBtn / getStatus / openBluetoothSetup / vibrate`），不存在就走原来的 HTTP 后端。
+存在就走蓝牙桥（`sendKey / sendCon / sendKb / sendBtn / holdCon / holdKb / holdBtn / startMic / stopMic / requestRecordPermission / getStatus / openBluetoothSetup / vibrate`），不存在就走原来的 HTTP 后端。
 所以同一份 HTML 在浏览器里仍是网页版，在 App 里就是蓝牙版。
 
 ## 原理
@@ -71,7 +71,7 @@ bash android/build.sh
 | 主页 | 3 | Report 2 bit18 (0x0C0223) | 已确定；**长按 ≥700ms → 多任务切换/关闭画面** |
 | 更多操作（菜单） | 82 | Report 2 bit1 (0x0C0040) | 已确定 |
 | 音量± | 24/25 | Report 2 bit12/13 (0x0C00E9/0x0C00EA) | 已确定 |
-| 语音 | 无 keyCode | Consumer `0x221` | 已确定；**不外放任何声音**（原 playWake 已移除），点后直接对投影仪说「坚果坚果」 |
+| 语音 | 无 keyCode | Consumer `0x221` | 已确定；**按住语音键**：发 0x221 + 手机话筒录音（`MediaRecorder`，存 App 缓存目录），松手停止；不外放任何声音 |
 | 调焦+ / 调焦− | 601/602 | Report 2 Consumer `0xBC / 0xBD` | 实测确定；可按住连发 |
 | 设置 | 605 | Report 2 Consumer `0xBE` | 实测确定；**长按 ≥850ms → 自动对焦** |
 | 快捷菜单 | 608 | Report 2 Consumer `0xBF` | 实测确定 |
@@ -86,5 +86,6 @@ bash android/build.sh
 
 - 需要手机系统支持蓝牙 HID Device（安卓 9+；部分厂商 ROM 可能阉割）。
 - 投影仪端需在蓝牙设置里主动配对一次（HID 外设不能主动连主机）。
-- 语音键只发 Consumer 0x221，**不再外放「坚果坚果」**；原装遥控器的语音音频走 Report 0x5A 厂商通道，
-  App 未实现音频上传，所以点完语音键后请直接对着投影仪说「坚果坚果 + 指令」。
+- 语音键**按住**：发 Consumer 0x221 并开启手机话筒录音（首次会申请「麦克风」权限），松手停止；**不外放任何声音**。
+  原装遥控器的语音音频走 Report 0x5A 厂商通道，手机 HID 没有该通道 → 投影仪近场拾音可能只识别按键、
+  报 20006 不拾音；此时录音留在手机里（存 App 缓存目录），识别请直接对着投影仪说「坚果坚果 + 指令」（内置 CAE 远场唤醒）。

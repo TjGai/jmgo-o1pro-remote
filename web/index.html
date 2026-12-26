@@ -432,13 +432,56 @@ document.querySelectorAll("[data-repeat]").forEach(btn => {
   btn.addEventListener("contextmenu", e => e.preventDefault());
 });
 
-/* 语音键：只发 HID Consumer 0x221（原装遥控器语音键同码），不发出任何声音。
-   注：手机 HID 没有原装遥控器的 0x5A 语音音频通道，投影仪收不到麦克风数据，所以按键本身
-   可能只被系统识别、不会真的开始拾音——这时直接对着投影仪说「坚果坚果」即可（内置 CAE 唤醒）。
-   不再外放「坚果坚果」（屋里多一个声音、很蠢），也不再录自定义唤醒词。 */
+/* 语音键：按住 = 发 Consumer 0x221（原装遥控器语音键同码）+ 打开手机话筒录你说话；松手发送。
+   说明：手机在 App 内录音（MediaRecorder，存缓存目录），不外放任何声音。
+   注：投影仪近场拾音走原装遥控器 0x5A 音频通道，手机 HID 没有该通道，所以投影仪可能只识别
+   按键不拾音（会报 20006）；这时直接对着投影仪说「坚果坚果」仍可唤醒。 */
 (function(){
   const btn = $("#voiceBtn");
-  btn.addEventListener("click", () => { send("voice"); });
+  let recOn = false, startedAt = 0;
+
+  function beginRec(){
+    recOn = false;
+    try { recOn = window.AndroidRemote.startMic(); } catch(e) { recOn = false; }
+    if (recOn) { startedAt = Date.now(); }
+    return recOn;
+  }
+
+  window.__jmgoRecPerm = (r) => {
+    if (r === 0 && btn._down) { if (!recOn) beginRec(); }
+    else if (r !== 0) { btn._down = false; btn.classList.remove("pressed"); toast("未授权麦克风，语音键只发送按键", true); }
+  };
+
+  btn.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    if (btn._down) return;
+    btn._down = true;
+    btn.classList.add("pressed");
+    send("voice", {silent:true});
+    // 先申请权限（首次会弹窗）；已授权时 startMic 直接成功
+    try { window.AndroidRemote.requestRecordPermission(); } catch(e) {}
+    if (!beginRec()) toast("正在请求麦克风权限…");
+  });
+
+  const up = () => {
+    if (!btn._down) return;
+    btn._down = false;
+    btn.classList.remove("pressed");
+    window.__jmgoRecPerm = null;
+    if (recOn) {
+      let len = "0.0";
+      try { len = window.AndroidRemote.stopMic(); } catch(e) {}
+      recOn = false;
+      const secs = parseFloat(len) || 0;
+      const ms = Date.now() - startedAt;
+      if (secs > 0.2 || ms > 300) toast("已录音 " + (secs > 0 ? secs.toFixed(1) : (ms/1000).toFixed(1)) + " 秒（手机上）；识别请对投影仪说「坚果坚果」");
+    } else {
+      toast("已发送语音键（未录到音：检查麦克风权限）");
+    }
+  };
+  btn.addEventListener("pointerup", up);
+  btn.addEventListener("pointercancel", up);
+  btn.addEventListener("pointerleave", up);
   btn.addEventListener("contextmenu", e => e.preventDefault());
 })();
 

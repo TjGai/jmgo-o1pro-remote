@@ -53,7 +53,21 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == HidBridge.REQ_RECORD && bridge != null) {
+            boolean ok = grantResults.length > 0
+                    && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED;
+            bridge.onRecordPermissionResult(ok);
+            return;
+        }
         if (bridge != null) bridge.onPermissionsResult(requestCode);
+    }
+
+    /** 原生层给网页回调权限结果用（在 UI 线程调用） */
+    public void evalJs(final String js) {
+        if (web == null) return;
+        runOnUiThread(new Runnable() { public void run() {
+            try { web.evaluateJavascript(js, null); } catch (Exception ignored) {}
+        }});
     }
 
     @Override
