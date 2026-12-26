@@ -329,14 +329,24 @@ public class HidBridge {
     @JavascriptInterface
     public boolean sendCon(int bit) {
         if (bit < 0 || bit > 24) return false;
+        android.util.Log.i("JMGO_KEY", "SEND con bit=" + bit + " usage=0x" + Integer.toHexString(bit < USAGES.length ? USAGES[bit] : 0).toUpperCase());
         return send(R_CON, con(bit));
     }
 
     /** 调试录入用：直接发键盘 Report 1 的某个 HID usage（如 0x52=方向键上） */
     @JavascriptInterface
     public boolean sendKb(int usage) {
+        android.util.Log.i("JMGO_KEY", "SEND kb usage=0x" + Integer.toHexString(usage & 0xff).toUpperCase());
         return send(R_KB, kb(usage & 0xff));
     }
+
+    /** 网页每次点按钮时记一条日志（供电脑端 adb logcat -s JMGO_KEY 读取，按时间顺序对齐） */
+    @JavascriptInterface
+    public void logTap(String name, String binding) {
+        android.util.Log.i("JMGO_KEY", "TAP " + name + " | " + binding);
+    }
+
+    private static final int[] USAGES = {0x30,0x40,0x42,0x43,0x44,0x45,0x84,0xBC,0xBD,0xBE,0xBF,0xE2,0xE9,0xEA,0x18A,0x192,0x194,0x221,0x223,0x224,0x225,0x226,0x227,0x22A,0xC1};
 
     /** JS 发送按键：name 与网页版 data-key 一致 */
     @JavascriptInterface

@@ -311,6 +311,7 @@ async function send(name, opts){
     let ok = false;
     try {
       const m = keyMap(name);
+      try { if (window.AndroidRemote.logTap) window.AndroidRemote.logTap(name, bindText(m)); } catch(e){}
       if (m && typeof m.con === "number") {
         const bit = CON_USAGES.indexOf(m.con);
         ok = bit >= 0 && window.AndroidRemote.sendCon(bit);
