@@ -24,6 +24,7 @@ public class MainActivity extends Activity {
         Window w = getWindow();
         w.setStatusBarColor(0xFF0F1320);
         w.setNavigationBarColor(0xFF0F1320);
+        w.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);   // 当遥控器用时别自动锁屏，锁屏/切走可能让 HID 注册失效
 
         web = new WebView(this);
         web.setBackgroundColor(0xFF0F1320);
