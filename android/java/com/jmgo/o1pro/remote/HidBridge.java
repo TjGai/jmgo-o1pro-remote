@@ -177,6 +177,7 @@ public class HidBridge {
     private void doSetup() {
         startHid();
         if (adapter == null) { lastMsg = "本机没有蓝牙适配器"; return; }
+        if (hid != null && !registered) registerApp();   // 上次注册失败/未完成时重试一次
         if (!adapter.isEnabled()) {
             try {
                 act.startActivity(new Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE));
