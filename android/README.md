@@ -28,7 +28,7 @@ android/
   - Report 2：Consumer 32 位位图（主页/菜单/音量± **以及 0x84/0xBD/0xBE/0xBF/0xC1 厂商键**）
   - Report 3：Button 页 8 位位图（按钮 1~8）—— **实测无效**：投影仪只收到 195~202，从未出现 601/602/605/608/704
   - Report 0x5A：厂商自定义 255 字节（原装遥控器的语音音频流，App 未用）
-- **v1.0.0 的 Button 页结论是错的**：第七轮 logcat 实测，投影仪收到的 Button 1~8 = keyCode 195~202（`BTN_1..BTN_9 → KEYCODE_BUTTON_1..9`，多数又被 fallback 成 23 确定），从无厂商键。正确的是 **Consumer 页 Report 2 位图**：`0x84→601 调焦+`、`0xBD→602 调焦−`、`0xBE→605 设置`、`0xBF→608 快捷菜单`（均为录入面板逐格试发的实测结果）；704 模式切换的 consumer usage 待定，暂用 0xC1。
+- **v1.0.0 的 Button 页结论是错的**：第七轮 logcat 实测，投影仪收到的 Button 1~8 = keyCode 195~202（`BTN_1..BTN_9 → KEYCODE_BUTTON_1..9`，多数又被 fallback 成 23 确定），从无厂商键。正确的是 **Consumer 页 Report 2 位图**：`0x221 语音`、`0xBC→601 调焦+`、`0xBD→602 调焦−`、`0xBE→605 设置`、`0xBF→608 快捷菜单`、`0x30→704 模式切换（长按=关机）`（均为录入面板实测确认）。
 
 ## 构建
 
@@ -71,11 +71,11 @@ bash android/build.sh
 | 主页 | 3 | Report 2 bit18 (0x0C0223) | 已确定；**长按 ≥700ms → 多任务切换/关闭画面** |
 | 更多操作（菜单） | 82 | Report 2 bit1 (0x0C0040) | 已确定 |
 | 音量± | 24/25 | Report 2 bit12/13 (0x0C00E9/0x0C00EA) | 已确定 |
-| 语音 | 无 keyCode | 手机扬声器外放「坚果坚果」→ CAE `onWakeUp` | 已确定（`playWake`，强制手机扬声器 + 媒体音量拉满） |
-| 调焦+ / 调焦− | 601/602 | Report 2 Consumer `0x84 / 0xBD` | 实测确定（第七轮）；可按住连发 |
+| 语音 | 无 keyCode | Consumer `0x221`（原装=外放唤醒词）；App 走 `playWake` 手机扬声器外放「坚果坚果」→ CAE `onWakeUp` | 已确定（强制手机扬声器 + 媒体音量拉满） |
+| 调焦+ / 调焦− | 601/602 | Report 2 Consumer `0xBC / 0xBD` | 实测确定；可按住连发 |
 | 设置 | 605 | Report 2 Consumer `0xBE` | 实测确定；**长按 ≥850ms → 自动对焦** |
 | 快捷菜单 | 608 | Report 2 Consumer `0xBF` | 实测确定 |
-| 模式切换 | 704 | Report 2 Consumer `0xC1`（待定） | 暂定；在「录入」面板试发候选定死；**长按 ≥500ms → `POWER_DOWN` 关机确认** |
+| 模式切换 | 704 | Report 2 Consumer `0x30` | 实测确定；**长按 ≥500ms → `POWER_DOWN` 关机确认** |
 | 关机 | 704 长按 | 按住 650ms | 同上 |
 
 长按统一由 `holdCon / holdKb`（按下 → 持续 ms → 松开）实现，投影仪自己靠内核重复次数或 500ms 定时器判长按，不需要额外键码。

@@ -107,15 +107,15 @@ public class HidBridge {
         KEYS.put("vol_down", new Object[]{R_CON, con(B_VOLDN)}); // -> KEY_VOLUMEDOWN(114) -> 25
 
         // 厂商定制键：走 Consumer 页 Report 2 位图（不是 Button 页！Button 页实测只出 195~202）。
-        // 实测（第七轮 logcat）：0x84→601 调焦+、0xBD→602 调焦-、0xBE→605 设置、0xBF→608 快捷菜单；
-        // 704 模式切换的 consumer usage 待定，暂绑 0xC1（第五轮 theme 推断值），可在录入面板试发校准。
-        KEYS.put("voice", new Object[]{R_CON, con(B_UBC)});      // 语音不走 keyCode，走 playWake 外放唤醒词
-        KEYS.put("focus_up", new Object[]{R_CON, con(B_U84)});   // 调焦+ 601 <- 0x84 实测
-        KEYS.put("focus_down", new Object[]{R_CON, con(B_UBD)}); // 调焦- 602 <- 0xBD 实测
-        KEYS.put("settings", new Object[]{R_CON, con(B_UBE)});   // 设置 605 <- 0xBE 实测
-        KEYS.put("quick", new Object[]{R_CON, con(B_UBF)});      // 快捷菜单 608 <- 0xBF 实测
-        KEYS.put("theme", new Object[]{R_CON, con(B_UC1)});      // 模式切换 704 <- 0xC1 暂定（待录入面板实测）
-        KEYS.put("power", new Object[]{R_CON, con(B_UC1)});      // 关机 = 长按 704（由 JS 传 hold 时长）
+        // 实测（第七轮 logcat + 用户录入确认）：0x221→语音、0xBC→601 调焦+、0xBD→602 调焦-、
+        // 0xBE→605 设置、0xBF→608 快捷菜单、0x30→704 模式切换（长按=关机）。
+        KEYS.put("voice", new Object[]{R_CON, con(B_U221)});    // 语音(原装=外放唤醒词) <- 0x221 用户确认
+        KEYS.put("focus_up", new Object[]{R_CON, con(B_UBC)});  // 调焦+ 601 <- 0xBC
+        KEYS.put("focus_down", new Object[]{R_CON, con(B_UBD)}); // 调焦- 602 <- 0xBD
+        KEYS.put("settings", new Object[]{R_CON, con(B_UBE)});   // 设置 605 <- 0xBE
+        KEYS.put("quick", new Object[]{R_CON, con(B_UBF)});      // 快捷菜单 608 <- 0xBF
+        KEYS.put("theme", new Object[]{R_CON, con(B_POWER)});   // 模式切换 704 <- 0x30
+        KEYS.put("power", new Object[]{R_CON, con(B_POWER)});   // 关机 = 长按 704（由 JS 传 hold 时长）
     }
 
     public HidBridge(Activity a) {
