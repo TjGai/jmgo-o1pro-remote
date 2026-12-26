@@ -43,7 +43,8 @@ ALLOWED_CODES = set(KEYS.values()) | {609}
 #    【实测结论】近场拾音的音频源是原装遥控器的麦克风（蓝牙 HID → vr_bee_hidraw_daemon →
 #    vf_audio_hw 虚拟输入），网页广播没有音频数据，NEAR_START 一旦起效（start record）约 1 秒后
 #    必报 20006「record audio error」并播报"我走神了"；即使 0.1~0.2 秒内补 NEAR_STOP 也拦不住。
-#    只有原装遥控器按住语音键才能真正拾音 → 前端语音键已改为只弹提示、不调用本分支。
+#    只有原装遥控器按住语音键才能真正拾音 → 前端语音键已改为「点一下外放播放唤醒词『坚果坚果』
+#    走远场 CAE 真唤醒 + 长按 0.6 秒录自己的唤醒词」，不再调用本分支（voice/voice_start/voice_stop 仅留作调试）。
 #    voice / voice_start / voice_stop 仅保留作调试/逆向复现用，正常使用不要调用。
 POWER_DOWN_ACTION = "jmgo.intent.action.POWER_DOWN"
 VOICE_ACTION = "com.jmgo.action.AI_VOICE"

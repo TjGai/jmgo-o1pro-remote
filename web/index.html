@@ -119,7 +119,7 @@
         </button>
         <span class="mode-label">模式切换/关机</span>
       </div>
-      <button class="round" id="voiceBtn" aria-label="语音（说话请用原装遥控器按住语音键）" title="语音（说话请用原装遥控器按住语音键）">
+      <button class="round" id="voiceBtn" aria-label="语音（点一下=替你喊唤醒词「坚果坚果」；长按=录自己的唤醒词）" title="语音（点一下=替你喊唤醒词「坚果坚果」；长按=录自己的唤醒词）">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#e8ecf4" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
           <rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/>
         </svg>
@@ -178,7 +178,7 @@
     </div>
   </div>
 
-  <p class="hint">顶部「模式切换/关机」：短按切主题；<b>长按 0.8 秒</b>弹关机确认菜单（约 15 秒倒计时，按「确定」立即关机、按「返回」取消）。<br>语音键：<b>只提示、不发送指令</b>；语音拾音只认原装遥控器，请用<b>原装遥控器按住语音键</b>说话（近场录音的音频源是遥控器麦克风，网页广播没有音频数据，一触发就报录音错误）。机身右侧内是调焦 + / −，音量和调焦都支持按住连发。<br>连不上时点右上角「连接服务」重试。</p>
+  <p class="hint">顶部「模式切换/关机」：短按切主题；<b>长按 0.8 秒</b>弹关机确认菜单（约 15 秒倒计时，按「确定」立即关机、按「返回」取消）。<br>语音键：<b>点一下</b>=手机外放替你喊唤醒词「坚果坚果」，投影仪内置麦克风听到后真唤醒（叮一声），随后直接对投影仪说指令即可；<b>长按 0.6 秒</b>=录一段自己的「坚果坚果」存到本机，之后点击优先播你的录音（真人声唤醒率更高）。<br>（说明：网页无法直接「软件唤醒」投影仪——唤醒由投影仪内的 CAE 引擎检测唤醒词触发，所以用外放声音走真唤醒；手机音量尽量大、靠近投影仪、环境安静。）机身右侧内是调焦 + / −，音量和调焦都支持按住连发。<br>连不上时点右上角「连接服务」重试。</p>
 </div>
 <div id="toast" class="toast"></div>
 
@@ -306,19 +306,70 @@ document.querySelectorAll("[data-repeat]").forEach(btn => {
   btn.addEventListener("contextmenu", e => e.preventDefault());
 });
 
-/* 语音键：只弹提示，不再向投影仪发任何指令。
-   实测结论：AI_VOICE NEAR_START 一触发录音（start record），约 1 秒后必报 20006
-   「record audio error」并播报"我走神了"——因为近场拾音的音频源是原装遥控器的麦克风
-   （蓝牙 HID → vr_bee_hidraw_daemon → vf_audio_hw 虚拟输入），网页广播没有音频数据。
-   即使 0.1~0.2 秒内补 NEAR_STOP 也拦不住（录音一旦起效就报错），所以这里只提示。 */
+/* 语音键：点一下 = 手机外放播放唤醒词「坚果坚果」，让投影仪内置麦克风真的听到 → 真唤醒
+   （远场 CAE 路径：cae-jni 检测到 "jian1 guo3 jian1 guo3" → onWakeUp → 进入识别），
+   随后直接对着投影仪说指令即可。长按 0.6 秒 = 录一段自己的「坚果坚果」存本机（localStorage），
+   之后点击优先播自己的录音（真人声唤醒率更高）。本按钮不向投影仪发送任何指令。
+   说明：唤醒检测在 native CAE 引擎内部，Java 层没有可注入的唤醒入口（WAKE_UP 需已在识别中
+   且传 false，属复位；jmgo.ai.debug_wakeup 无调用者），所以用外放声音走真唤醒。 */
 (function(){
   const btn = $("#voiceBtn");
-  btn.addEventListener("click", (e) => {
+  const KEY = "jmgo_wakeword_v1";
+  const DEFAULT_SRC = "data:audio/mpeg;base64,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";
+  let timer = null, longFired = false, recBusy = false;
+
+  function playWake() {
+    let src = DEFAULT_SRC, custom = false;
+    try { const s = localStorage.getItem(KEY); if (s) { src = s; custom = true; } } catch(e) {}
+    const a = new Audio(src);
+    a.play().then(() => {
+      toast(custom ? "已用你的录音喊唤醒词，请说指令" : "已替你喊「坚果坚果」，请说指令（长按语音键可录自己的声音）");
+    }).catch(() => toast("播放失败：请检查手机媒体音量", true));
+  }
+
+  function startRecord() {
+    if (recBusy) return;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === "undefined") {
+      toast("当前浏览器不支持录音，请换新版 Safari / Chrome", true); return;
+    }
+    recBusy = true;
+    toast("请对着手机喊「坚果坚果」…");
+    navigator.mediaDevices.getUserMedia({ audio: true }).then(stream => {
+      const mr = new MediaRecorder(stream);
+      const chunks = [];
+      mr.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+      mr.onstop = () => {
+        stream.getTracks().forEach(t => t.stop());
+        const blob = new Blob(chunks, { type: mr.mimeType || "audio/webm" });
+        const fr = new FileReader();
+        fr.onload = () => {
+          try { localStorage.setItem(KEY, fr.result); toast("已保存你的唤醒词，点语音键试听"); }
+          catch(e) { toast("保存失败：录音太大", true); }
+          recBusy = false;
+        };
+        fr.onerror = () => { recBusy = false; toast("保存失败", true); };
+        fr.readAsDataURL(blob);
+      };
+      mr.start();
+      setTimeout(() => { if (mr.state !== "inactive") mr.stop(); }, 1500);
+    }).catch(() => { recBusy = false; toast("拿不到麦克风权限", true); });
+  }
+
+  btn.addEventListener("pointerdown", (e) => {
     e.preventDefault();
+    if (recBusy) return;
+    longFired = false;
     btn.classList.add("pressed");
-    setTimeout(() => btn.classList.remove("pressed"), 200);
-    toast("语音拾音只认原装遥控器：请用原装遥控器按住语音键说话");
+    timer = setTimeout(() => { longFired = true; btn.classList.remove("pressed"); startRecord(); }, 600);
   });
+  const up = () => {
+    if (timer) { clearTimeout(timer); timer = null; }
+    btn.classList.remove("pressed");
+    if (longFired) { longFired = false; return; }
+    playWake();
+  };
+  btn.addEventListener("pointerup", up);
+  btn.addEventListener("pointercancel", () => { if (timer) { clearTimeout(timer); timer = null; } btn.classList.remove("pressed"); longFired = false; });
   btn.addEventListener("contextmenu", e => e.preventDefault());
 })();
 
