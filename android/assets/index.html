@@ -108,7 +108,7 @@
   </header>
 
   <div class="phone">
-    <!-- 顶部：模式切换（短按切主题 / 长按弹关机确认）+ 语音 -->
+    <!-- 顶部：模式切换（短按切主题 / 长按弹关机确认） -->
     <div class="top">
       <div class="mode-wrap">
         <button class="mode" id="modeBtn" aria-label="模式切换/关机">
@@ -119,11 +119,6 @@
         </button>
         <span class="mode-label">模式切换/关机</span>
       </div>
-      <button class="round" id="voiceBtn" aria-label="语音（发送语音键 0x221，对投影仪说「坚果坚果」）" title="语音（发送语音键 0x221，对投影仪说「坚果坚果」）">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#e8ecf4" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-          <rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/>
-        </svg>
-      </button>
     </div>
 
     <!-- 方向键 + 确定 -->
@@ -178,7 +173,7 @@
     </div>
   </div>
 
-  <p class="hint">顶部「模式切换/关机」：短按切主题；<b>长按 0.8 秒</b>弹关机确认菜单（约 15 秒倒计时，按「确定」立即关机、按「返回」取消）。<br>语音键：点一下=发语音键（Consumer 0x221），随后直接对着投影仪说「坚果坚果」+ 指令（内置 CAE 唤醒）。<br>机身右侧内是调焦 + / −，音量和调焦都支持按住连发。<br>连不上时点右上角「连接服务」重试。</p>
+  <p class="hint">顶部「模式切换/关机」：短按切主题；<b>长按 0.8 秒</b>弹关机确认菜单（约 15 秒倒计时，按「确定」立即关机、按「返回」取消）。<br>机身右侧内是调焦 + / −，音量和调焦都支持按住连发。<br>连不上时点右上角「连接服务」重试。</p>
 </div>
 <div id="toast" class="toast"></div>
 
@@ -187,7 +182,7 @@ const LABEL = {
   up:"方向上", down:"方向下", left:"方向左", right:"方向右", ok:"确定",
   back:"返回", home:"主页", menu:"菜单", settings:"设置", quick:"快捷菜单",
   vol_up:"音量+", vol_down:"音量−", focus_up:"调焦+", focus_down:"调焦−",
-  voice:"语音", voice_start:"语音开始", voice_stop:"语音结束", theme:"切换主题", power:"关机"
+  theme:"切换主题", power:"关机"
 };
 /* 安卓 App 内：window.AndroidRemote 由原生层注入（蓝牙 HID 通道，不走 WiFi、不需要服务） */
 const NATIVE = (typeof window.AndroidRemote !== "undefined" && window.AndroidRemote !== null);
@@ -200,7 +195,6 @@ const CON_USAGES = [0x30,0x40,0x42,0x43,0x44,0x45,0x84,0xBC,0xBD,0xBE,0xBF,0xE2,
 const DEFAULT_MAP = {
   up:{kb:0x52}, down:{kb:0x51}, left:{kb:0x50}, right:{kb:0x4F}, ok:{kb:0x28}, back:{kb:0x29},
   home:{con:0x223}, menu:{con:0x40}, vol_up:{con:0xE9}, vol_down:{con:0xEA},
-  voice:{con:0x221},
   /* 以下 5 个厂商键的 consumer 映射为投影仪 logcat 实测 + 用户录入面板确认（docs/06-按键抓取.md 第七轮）：
      focus_up 0xBC→601、focus_down 0xBD→602、settings 0xBE→605、quick 0xBF→608、
      theme 0x30→704（短按切主题 / 长按 650ms 弹关机确认） */
@@ -432,63 +426,7 @@ document.querySelectorAll("[data-repeat]").forEach(btn => {
   btn.addEventListener("contextmenu", e => e.preventDefault());
 });
 
-/* 语音键：按住 = 发 Consumer 0x221（原装遥控器语音键同码）+ 打开手机话筒录你说话；松手发送。
-   说明：手机在 App 内录音（MediaRecorder，存缓存目录），不外放任何声音。
-   注：投影仪近场拾音走原装遥控器 0x5A 音频通道，手机 HID 没有该通道，所以投影仪可能只识别
-   按键不拾音（会报 20006）；这时直接对着投影仪说「坚果坚果」仍可唤醒。 */
-(function(){
-  const btn = $("#voiceBtn");
-  let recOn = false, startedAt = 0;
-
-  function beginRec(){
-    recOn = false;
-    try { recOn = window.AndroidRemote.startMic(); } catch(e) { recOn = false; }
-    if (recOn) { startedAt = Date.now(); }
-    return recOn;
-  }
-
-  window.__jmgoRecPerm = (r) => {
-    if (r === 0 && btn._down) { if (!recOn) beginRec(); }
-    else if (r !== 0) { btn._down = false; btn.classList.remove("pressed"); toast("未授权麦克风，语音键只发送按键", true); }
-  };
-
-  btn.addEventListener("pointerdown", (e) => {
-    e.preventDefault();
-    if (btn._down) return;
-    btn._down = true;
-    btn.classList.add("pressed");
-    send("voice", {silent:true});
-    // 先申请权限（首次会弹窗）；已授权时 startMic 直接成功
-    try { window.AndroidRemote.requestRecordPermission(); } catch(e) {}
-    if (!beginRec()) toast("正在请求麦克风权限…");
-  });
-
-  const up = () => {
-    if (!btn._down) return;
-    btn._down = false;
-    btn.classList.remove("pressed");
-    window.__jmgoRecPerm = null;
-    if (recOn) {
-      let len = "0.0";
-      try { len = window.AndroidRemote.stopMic(); } catch(e) {}
-      recOn = false;
-      const secs = parseFloat(len) || 0;
-      const ms = Date.now() - startedAt;
-      if (ms >= 600) toast("已录音 " + (secs > 0 ? secs.toFixed(1) : (ms/1000).toFixed(1)) + " 秒（手机上）");
-    } else {
-      toast("已发送语音键（未录到音：检查麦克风权限）");
-    }
-  };
-  // 只在「真正松手」时停止：pointerup / pointercancel（系统取消）。
-  // 不再监听 pointerleave —— 按住时手指稍微滑一下就会离开按钮，导致投影仪侧 NEAR_STOP 提前发出（实测 36ms）。
-  btn.addEventListener("pointerup", up);
-  btn.addEventListener("pointercancel", up);
-  btn.addEventListener("contextmenu", e => e.preventDefault());
-  // 手指滑出按钮很常见：把 pointer 锁定在按钮上，避免产生 leave 事件
-  btn.addEventListener("pointerdown", (e) => {
-    try { if (btn.setPointerCapture && e.pointerId != null) btn.setPointerCapture(e.pointerId); } catch(_) {}
-  });
-})();
+/* 语音键及其按住说话的监听已随语音按钮一并移除（用户确认不要语音，其余按键正常） */
 
 /* 模式切换：短按=切主题(704)；长按 500ms=弹关机确认菜单(广播 POWER_DOWN, zhangfan debug jmgoPowerLongPress) */
 (function(){
@@ -545,136 +483,7 @@ if (NATIVE) {
   if (h) h.innerHTML = '<b>连接方向（关键）</b>：手机当「遥控器」，要由<b>投影仪来连手机</b>，别在手机系统蓝牙里连投影仪（那样只会连成播放设备，发不了按键）。<br>步骤：点右上角「<b>蓝牙连接</b>」→ 手机弹出权限/「允许被附近设备发现」都选允许 → 在投影仪「<b>设置 → 蓝牙</b>」里搜索并连接「<b>坚果遥控器</b>」→ 左上角变绿即成功。连上后所有按键直接走蓝牙（<b>不需要电脑、不需要 WiFi</b>）。<br><b>⚠️ 配对和连接期间手机要停在本 App 界面（已自动保持亮屏），锁屏/切走/划掉 App 会让 HID 失效，投影仪就只会把手机当音箱连（显示已连接但发不了按键）。</b><br>语音键：点一下=发语音键（Consumer 0x221），然后直接对着投影仪说「坚果坚果 + 指令」。<br>长按副功能：<b>主页 0.75 秒</b>=多任务切换/关闭画面；<b>设置 0.95 秒</b>=自动对焦；<b>模式切换 0.65 秒</b>=弹关机确认菜单。音量和调焦支持按住连发。';
 }
 
-/* ===== 调试录入面板：仅调试版（getStatus().debug === true）显示，正式版无此面板 ===== */
-(function(){
-  if (!NATIVE) return;
-  let st = null; try { st = nativeStatus(); } catch(e){ return; }
-  if (!st || !st.debug) return;
-
-  const ROWS = [
-    ["up","方向上"],["down","方向下"],["left","方向左"],["right","方向右"],["ok","确定"],["back","返回"],
-    ["home","主页"],["menu","菜单"],["vol_up","音量+"],["vol_down","音量−"],
-    ["voice","语音"],["focus_up","调焦+"],["focus_down","调焦−"],["settings","设置"],["quick","快捷菜单"],["theme","模式切换"],["power","关机"]
-  ];
-  const btnCss = "padding:9px 12px;border-radius:10px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.08);color:#e8ecf4;font-size:12px;font-weight:700";
-
-  const fab = document.createElement("button");
-  fab.textContent = "录入";
-  fab.style.cssText = "position:fixed;right:12px;bottom:16px;z-index:60;padding:10px 16px;border-radius:22px;border:1px solid rgba(255,255,255,.28);background:#2b3350;color:#e8ecf4;font-size:13px;font-weight:800;box-shadow:0 6px 18px rgba(0,0,0,.45)";
-  document.body.appendChild(fab);
-
-  const ov = document.createElement("div");
-  ov.style.cssText = "position:fixed;inset:0;z-index:70;background:rgba(6,9,18,.97);color:#e8ecf4;overflow-y:auto;padding:18px 16px 48px;font-size:13px;line-height:1.6;display:none;-webkit-overflow-scrolling:touch";
-  document.body.appendChild(ov);
-
-  function renderList(){
-    ov.innerHTML = "";
-    const h = document.createElement("div");
-    h.innerHTML = '<div style="font-size:17px;font-weight:800;margin-bottom:6px">遥控器按键录入（调试版）</div>'
-      + '<div style="color:#8b93a7;margin-bottom:12px">点一个按钮进去 → 在投影仪上看着，逐个点候选码试发（或按原装遥控器对应键，把电脑端抓到的代码点一下）→ 出现该按钮应有的效果就绑定。绑定存在手机里，正式版同样生效。<br>⚠️ 候选里的 <b>0x30</b> 可能是电源键，先别试（可能关机）。</div>';
-    ov.appendChild(h);
-    // 当前实际生效的映射自检（覆盖表优先于默认表；只读不改，方便一眼看出为什么按键没反应）
-    const ovAll = loadOverrides();
-    const dbg = document.createElement("div");
-    dbg.style.cssText = "margin-bottom:12px;padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.04);color:#aeb6c8;font-size:11px;line-height:1.8;word-break:break-all";
-    dbg.innerHTML = "<b>当前实际生效（覆盖表优先）：</b><br>" + ROWS.map(([n, l]) => {
-      const m = keyMap(n);
-      return l + "=" + bindText(m) + (ovAll[n] ? "★" : "");
-    }).join(" · ");
-    ov.appendChild(dbg);
-    const o = loadOverrides();
-    ROWS.forEach(([name, label]) => {
-      const m = keyMap(name);
-      const custom = !!o[name];
-      const row = document.createElement("div");
-      row.style.cssText = "display:flex;align-items:center;gap:8px;padding:10px 12px;margin-bottom:8px;border-radius:12px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08)";
-      const info = document.createElement("div");
-      info.style.cssText = "flex:1;min-width:0";
-      info.innerHTML = '<div style="font-weight:700;font-size:14px">' + label + '</div><div style="color:' + (custom ? '#7ee2a8' : '#8b93a7') + ';font-size:12px">' + bindText(m) + (custom ? ' · 已录入' : ' · 默认') + '</div>';
-      row.appendChild(info);
-      const test = document.createElement("button");
-      test.textContent = "试发";
-      test.style.cssText = btnCss;
-      test.onclick = (ev) => {
-        ev.stopPropagation();
-        send(name, {silent:true}).then(ok => toast(ok ? "已试发：" + label + " → " + bindText(keyMap(name)) : "发送失败（先点右上角蓝牙连接）", !ok));
-      };
-      row.appendChild(test);
-      row.onclick = () => renderDetail(name, label);
-      ov.appendChild(row);
-    });
-    const reset = document.createElement("button");
-    reset.textContent = "全部恢复默认映射";
-    reset.style.cssText = btnCss + ";margin-top:6px;width:100%";
-    reset.onclick = () => { try { localStorage.removeItem(MAP_STORE); } catch(e){} toast("已恢复默认映射"); renderList(); };
-    ov.appendChild(reset);
-  }
-
-  function renderDetail(name, label){
-    ov.innerHTML = "";
-    const m = keyMap(name);
-    const custom = !!loadOverrides()[name];
-    const head = document.createElement("div");
-    head.innerHTML = '<div style="font-size:17px;font-weight:800;margin-bottom:4px">正在录入：' + label + '</div>'
-      + '<div style="color:#8b93a7;margin-bottom:10px">当前：' + bindText(m) + (custom ? '（已录入）' : '（默认）') + '</div>'
-      + '<div style="background:rgba(255,255,255,.06);border-radius:10px;padding:10px 12px;margin-bottom:12px">'
-      + '① 看着投影仪，点下面任意候选码会<b>立刻发出一次</b>：哪个让投影仪出现「' + label + '」该有的效果，就点它绑定。<br>'
-      + '② 或按<b>原装遥控器</b>上对应的键，电脑端抓包会告诉你代码（如 <b>0x84</b>），回来点同名格子即可。<br>'
-      + '③ 实测已定死：语音 <b>0x221</b>、调焦+ <b>0xBC</b>、调焦− <b>0xBD</b>、设置 <b>0xBE</b>、快捷菜单 <b>0xBF</b>、模式切换 <b>0x30</b>（长按=关机）；<b>Button 1~8 已被实测证伪</b>（只出 195~202），仅留作调试。</div>';
-    ov.appendChild(head);
-    const grid = document.createElement("div");
-    grid.style.cssText = "display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:14px";
-    CON_USAGES.forEach((u, i) => {
-      const b = document.createElement("button");
-      b.textContent = hexU(u);
-      const active = m && m.con === u;
-      b.style.cssText = "padding:10px 0;border-radius:10px;font-size:12px;font-weight:700;border:1px solid " + (active ? "#7ee2a8" : "rgba(255,255,255,.18)") + ";background:" + (active ? "rgba(126,226,168,.18)" : "rgba(255,255,255,.06)") + ";color:" + (active ? "#7ee2a8" : "#e8ecf4");
-      b.onclick = () => {
-        saveOverride(name, {con: u});
-        let ok = false; try { ok = window.AndroidRemote.sendCon(i); } catch(e){}
-        toast(ok ? "已绑定 " + label + " → " + hexU(u) + "，已试发一次" : "已保存，但发送失败（先连上蓝牙）", !ok);
-        renderDetail(name, label);
-      };
-      grid.appendChild(b);
-    });
-    ov.appendChild(grid);
-    const btitle = document.createElement("div");
-    btitle.style.cssText = "font-size:13px;font-weight:800;margin:4px 0 8px;color:#c8d0e4";
-    btitle.textContent = "Button 页（Report 3，按钮 1~8）—— 已实测对厂商键无效（只出 195~202），仅留作调试";
-    ov.appendChild(btitle);
-    const bgrid = document.createElement("div");
-    bgrid.style.cssText = "display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:14px";
-    for (let n = 1; n <= 8; n++) {
-      const b = document.createElement("button");
-      b.textContent = "Button " + n;
-      const active = m && m.btn === n;
-      b.style.cssText = "padding:10px 0;border-radius:10px;font-size:12px;font-weight:700;border:1px solid " + (active ? "#7ee2a8" : "rgba(255,255,255,.18)") + ";background:" + (active ? "rgba(126,226,168,.18)" : "rgba(255,255,255,.06)") + ";color:" + (active ? "#7ee2a8" : "#e8ecf4");
-      b.onclick = () => {
-        saveOverride(name, {btn: n});
-        let ok = false; try { ok = window.AndroidRemote.sendBtn(n); } catch(e){}
-        toast(ok ? "已绑定 " + label + " → Button " + n + "，已试发一次" : "已保存，但发送失败（先连上蓝牙）", !ok);
-        renderDetail(name, label);
-      };
-      bgrid.appendChild(b);
-    }
-    ov.appendChild(bgrid);
-    const back = document.createElement("button");
-    back.textContent = "← 返回按钮列表";
-    back.style.cssText = btnCss + ";width:100%;margin-bottom:8px";
-    back.onclick = renderList;
-    ov.appendChild(back);
-    const clr = document.createElement("button");
-    clr.textContent = "清除录入，恢复默认（" + label + "）";
-    clr.style.cssText = btnCss + ";width:100%";
-    clr.onclick = () => { saveOverride(name, null); toast(label + " 已恢复默认"); renderDetail(name, label); };
-    ov.appendChild(clr);
-  }
-
-  fab.onclick = () => {
-    if (ov.style.display === "none" || !ov.style.display) { renderList(); ov.style.display = "block"; }
-    else ov.style.display = "none";
-  };
-})();
+/* 调试录入面板（「录入」悬浮按钮 + 候选码试发）已移除：所有按键映射已实测确认，不再需要 */
 
 paint();
 poll(); setInterval(poll, 5000);

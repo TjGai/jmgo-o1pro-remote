@@ -263,81 +263,13 @@ public class HidBridge {
         if (connectTries < 5) ui.postDelayed(retryConnect, 3500);
     }
 
-    /* 已移除：playWake（手机外放「坚果坚果」）——用户明确不要外放喊声；语音键改为静默发 Consumer 0x221。 */
+    /* 已移除：playWake（手机外放「坚果坚果」）——用户明确不要外放喊声。 */
 
-    /* ---------------- 麦克风：按住语音键期间用手机话筒拾音（权限 RECORD_AUDIO，AndroidManifest 已声明） ---------------- */
-    static final int REQ_RECORD = 1002;
-    private android.media.MediaRecorder rec = null;
-    private volatile boolean recBusy = false;
-    private volatile String recPath = "";
-    private volatile long recStartAt = 0;
+    /* 已移除：语音键与手机话筒录音（startMic / stopMic / requestRecordPermission / onRecordPermissionResult）
+       —— 用户确认不要语音，语音按钮、录音及 RECORD_AUDIO 权限一并去掉。 */
 
-    private boolean hasRecordPerm() {
-        if (Build.VERSION.SDK_INT < 23) return true;
-        return act.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
-    }
-
-    /** 网页在语音键按下时调用：缺录音权限则申请；结果经 window.__jmgoRecPerm(0|‑1) 回调网页 */
-    @JavascriptInterface
-    public void requestRecordPermission() {
-        if (hasRecordPerm()) { reportPerm(0); return; }
-        ui.post(new Runnable() { public void run() {
-            act.requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_RECORD);
-        }});
-    }
-
-    private void reportPerm(int r) {
-        final String js = "window.__jmgoRecPerm && window.__jmgoRecPerm(" + r + ")";
-        ui.post(new Runnable() { public void run() {
-            try { if (act instanceof MainActivity) ((MainActivity) act).evalJs(js); } catch (Exception ignored) {}
-        }});
-    }
-
-    /** 权限回调（MainActivity 转发） */
-    public void onRecordPermissionResult(boolean granted) {
-        reportPerm(granted ? 0 : -1);
-    }
-
-    /** 开始录音（按住语音键时）：MediaRecorder 存到 App 缓存目录 */
-    @JavascriptInterface
-    public boolean startMic() {
-        if (!hasRecordPerm()) { requestRecordPermission(); return false; }
-        if (recBusy) return true;
-        try {
-            java.io.File f = new java.io.File(act.getCacheDir(), "mic_" + System.currentTimeMillis() + ".m4a");
-            android.media.MediaRecorder r = new android.media.MediaRecorder();
-            r.setAudioSource(android.media.MediaRecorder.AudioSource.MIC);
-            r.setOutputFormat(android.media.MediaRecorder.OutputFormat.MPEG_4);
-            r.setAudioEncoder(android.media.MediaRecorder.AudioEncoder.AAC);
-            r.setAudioSamplingRate(16000);
-            r.setAudioEncodingBitRate(32000);
-            r.setOutputFile(f.getAbsolutePath());
-            r.prepare();
-            r.start();
-            rec = r; recPath = f.getAbsolutePath(); recStartAt = System.currentTimeMillis(); recBusy = true;
-            android.util.Log.i("JMGO_MIC", "START " + recPath);
-            return true;
-        } catch (Exception e) {
-            recBusy = false; rec = null;
-            lastMsg = "麦克风启动失败：" + e.getMessage();
-            return false;
-        }
-    }
-
-    /** 停止录音：返回录音秒数（"0.0" = 没录到） */
-    @JavascriptInterface
-    public String stopMic() {
-        if (!recBusy || rec == null) return "0.0";
-        double secs = Math.max(0, (System.currentTimeMillis() - recStartAt) / 1000.0);
-        try { rec.stop(); } catch (Exception ignored) {}
-        try { rec.release(); } catch (Exception ignored) {}
-        rec = null; recBusy = false;
-        android.util.Log.i("JMGO_MIC", "STOP len=" + secs + " file=" + recPath);
-        return String.format(java.util.Locale.US, "%.1f", secs);
-    }
-
-    /** 调试录入版开关：true 时网页会显示「按键录入」面板，可逐个按钮试发/重绑 HID usage */
-    public static final boolean DEBUG_ENROLL = true;
+    /** 调试录入版开关：录入面板已移除，恒为 false（保留字段兼容旧版 getStatus 的 debug 字段） */
+    public static final boolean DEBUG_ENROLL = false;
 
     /** 发一个 Report（按下→40ms 后发全 0 释放） */
     private boolean send(int id, byte[] data) {

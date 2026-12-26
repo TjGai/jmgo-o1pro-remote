@@ -11,14 +11,13 @@ android/
 ├── java/com/jmgo/o1pro/remote/
 │   ├── MainActivity.java      WebView 壳：加载 assets/index.html，注入 AndroidRemote 桥
 │   └── HidBridge.java         蓝牙 HID：注册 HID 设备 + 按键表 + sendReport
-├── assets/index.html          构建时从 ../web/index.html 复制（同一份界面）
+├── assets/index.html          遥控器界面（唯一一份页面；网页版已移除）
 ├── keystore/debug.jks         调试签名（首次构建自动生成）
 └── build.sh                   一键构建（不依赖 Gradle）
 ```
 
-界面直接复用网页版 `web/index.html`：页面里判断 `window.AndroidRemote` 是否存在——
-存在就走蓝牙桥（`sendKey / sendCon / sendKb / sendBtn / holdCon / holdKb / holdBtn / startMic / stopMic / requestRecordPermission / getStatus / openBluetoothSetup / vibrate`），不存在就走原来的 HTTP 后端。
-所以同一份 HTML 在浏览器里仍是网页版，在 App 里就是蓝牙版。
+页面判断 `window.AndroidRemote` 是否存在：存在就走蓝牙桥（`sendKey / sendCon / sendKb / sendBtn / holdCon / holdKb / holdBtn / getStatus / openBluetoothSetup / vibrate`），
+不存在就走本地 `localStorage` 演示兜底；App 内始终走蓝牙。
 
 ## 原理
 
@@ -71,7 +70,6 @@ bash android/build.sh
 | 主页 | 3 | Report 2 bit18 (0x0C0223) | 已确定；**长按 ≥700ms → 多任务切换/关闭画面** |
 | 更多操作（菜单） | 82 | Report 2 bit1 (0x0C0040) | 已确定 |
 | 音量± | 24/25 | Report 2 bit12/13 (0x0C00E9/0x0C00EA) | 已确定 |
-| 语音 | 无 keyCode | Consumer `0x221` | 已确定；**按住语音键**：发 0x221 + 手机话筒录音（`MediaRecorder`，存 App 缓存目录），松手停止；不外放任何声音 |
 | 调焦+ / 调焦− | 601/602 | Report 2 Consumer `0xBC / 0xBD` | 实测确定；可按住连发 |
 | 设置 | 605 | Report 2 Consumer `0xBE` | 实测确定；**长按 ≥850ms → 自动对焦** |
 | 快捷菜单 | 608 | Report 2 Consumer `0xBF` | 实测确定 |
@@ -80,12 +78,10 @@ bash android/build.sh
 
 长按统一由 `holdCon / holdKb`（按下 → 持续 ms → 松开）实现，投影仪自己靠内核重复次数或 500ms 定时器判长按，不需要额外键码。
 
-`localStorage["jmgo_keymap_v1"]` 里的**录入覆盖表优先于代码默认表**——如果手机里还留着 v1.0.0 时期录入的 `Button n` 绑定，「全部恢复默认映射」即可清掉；录入面板顶部新增「当前实际生效」自检行（★ = 已录入覆盖），一眼可看出是否被旧绑定挡住。
+调试录入面板已移除（v1.5.0）；`localStorage["jmgo_keymap_v1"]` 里若还留着旧覆盖记录，会被「全部恢复默认」类操作需要时才处理，正常情况下不会影响已定死的默认映射。
 
 ## 已知限制
 
 - 需要手机系统支持蓝牙 HID Device（安卓 9+；部分厂商 ROM 可能阉割）。
 - 投影仪端需在蓝牙设置里主动配对一次（HID 外设不能主动连主机）。
-- 语音键**按住**：发 Consumer 0x221 并开启手机话筒录音（首次会申请「麦克风」权限），松手停止；**不外放任何声音**。
-  原装遥控器的语音音频走 Report 0x5A 厂商通道，手机 HID 没有该通道 → 投影仪近场拾音可能只识别按键、
-  报 20006 不拾音；此时录音留在手机里（存 App 缓存目录），识别请直接对着投影仪说「坚果坚果 + 指令」（内置 CAE 远场唤醒）。
+- **语音键已移除（v1.5.0）**：用户确认不要语音，语音按钮、手机话筒录音与 `RECORD_AUDIO` 权限全部去掉；App 不外放任何声音。想语音控制直接对投影仪说「坚果坚果 + 指令」（投影仪内置 CAE 远场唤醒），与本 App 无关。
