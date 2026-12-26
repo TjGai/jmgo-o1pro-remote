@@ -263,51 +263,7 @@ public class HidBridge {
         if (connectTries < 5) ui.postDelayed(retryConnect, 3500);
     }
 
-    /**
-     * 播放唤醒词（data URL 音频）：强制走手机自带扬声器并拉满媒体音量。
-     * 手机和投影仪配对后，普通媒体播放会被路由到投影仪的蓝牙 A2DP 音箱，
-     * 投影仪自己的麦克风听到的是自己喇叭的声音（还会被回声消除），所以叫不醒。
-     */
-    @JavascriptInterface
-    public boolean playWake(String src) {
-        if (src == null) return false;
-        try {
-            int idx = src.indexOf(',');
-            if (idx < 0) return false;
-            byte[] data = android.util.Base64.decode(src.substring(idx + 1), android.util.Base64.DEFAULT);
-            java.io.File f = new java.io.File(act.getCacheDir(), "wake_play.bin");
-            java.io.FileOutputStream fos = new java.io.FileOutputStream(f);
-            fos.write(data);
-            fos.close();
-
-            final android.media.AudioManager am = (android.media.AudioManager) act.getSystemService(Activity.AUDIO_SERVICE);
-            try {
-                am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC,
-                        am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC), 0);
-            } catch (Exception ignored) {}
-
-            if (wakePlayer != null) { try { wakePlayer.release(); } catch (Exception ignored) {} wakePlayer = null; }
-            android.media.MediaPlayer mp = new android.media.MediaPlayer();
-            mp.setAudioStreamType(android.media.AudioManager.STREAM_MUSIC);
-            mp.setDataSource(f.getAbsolutePath());
-            try {
-                android.media.AudioDeviceInfo spk = null;
-                for (android.media.AudioDeviceInfo d : am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS)) {
-                    if (d.getType() == android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER) { spk = d; break; }
-                }
-                if (spk != null) mp.setPreferredDevice(spk);
-            } catch (Exception ignored) {}
-            mp.prepare();
-            mp.start();
-            wakePlayer = mp;
-            return true;
-        } catch (Exception e) {
-            lastMsg = "播放唤醒词失败：" + e.getMessage();
-            return false;
-        }
-    }
-
-    private android.media.MediaPlayer wakePlayer;
+    /* 已移除：playWake（手机外放「坚果坚果」）——用户明确不要外放喊声；语音键改为静默发 Consumer 0x221。 */
 
     /** 调试录入版开关：true 时网页会显示「按键录入」面板，可逐个按钮试发/重绑 HID usage */
     public static final boolean DEBUG_ENROLL = true;
