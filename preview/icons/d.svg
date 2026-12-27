@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#151922"/><stop offset="1" stop-color="#07080b"/>
+    </linearGradient>
+    <radialGradient id="beam" cx="0%" cy="50%" r="100%">
+      <stop offset="0" stop-color="#6ea0ff" stop-opacity=".95"/>
+      <stop offset=".55" stop-color="#3d7bfd" stop-opacity=".55"/>
+      <stop offset="1" stop-color="#3d7bfd" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="acc" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#6ea0ff"/><stop offset="1" stop-color="#2f63e0"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="url(#bg)"/>
+  <!-- 投影光锥 -->
+  <path d="M 40 256 L 330 96 L 330 416 Z" fill="url(#beam)"/>
+  <!-- 遥控器 -->
+  <rect x="292" y="150" width="150" height="212" rx="52" fill="#1a1e26" stroke="#5a5f6b" stroke-width="5"/>
+  <!-- 圆盘 -->
+  <circle cx="367" cy="222" r="48" fill="#0b0d11" stroke="#3a404c" stroke-width="4"/>
+  <path d="M 367 182 A 40 40 0 0 0 327 222" fill="none" stroke="url(#acc)" stroke-width="14" stroke-linecap="round"/>
+  <circle cx="367" cy="222" r="17" fill="#3d7bfd"/>
+  <!-- 小键 -->
+  <rect x="352" y="292" width="30" height="50" rx="15" fill="#141820" stroke="#3a404c" stroke-width="3"/>
+</svg>

@@ -53,6 +53,7 @@ bash android/build.sh        # 产物 android/build/JMGO-Remote-Android-<版本�
 - **v1.6.3**：修复方向键按下时高亮块先亮后「瞬移」（通用按下缩放 `scale(.95)` 与 `pointerleave` 提前收掉高亮所致）；按下只变蓝不位移，松手才收
 - **v1.6.4**：方向键与 OK 改为严格四层（方向键按钮 → 方向键高亮 → OK 键 → OK 高亮），OK 及其高亮永远盖住方向键高亮；圆盘 `overflow:hidden` 裁圆，方向键高亮不再鼓出圆外；OK 按下不再缩放；提示文案改为「点下方『蓝牙连接』」并移到标题下方不再遮标题
 - **v1.6.5**：修 OK 圆盘透明问题（`.d-ok` 优先级低于 `.dpad button{background:transparent}`，导致 OK 背景/边框失效、方向键蓝色从 OK 背后透出）；改为 `.dpad .d-ok` 后 OK 为实心圆盘，真正盖住方向键高亮
+- **v1.6.6**：换掉安卓默认图标，启用自制遥控器图标（深色圆角底 + 蓝色方向弧 + OK + 三颗小键 + 蓝色音量键），含 mdpi~xxxhdpi 各密度 PNG 与 Android 8+ 自适应图标（前景/背景分层）；图标源稿在 `preview/icons/b.svg`
 
 ## 边界
 
