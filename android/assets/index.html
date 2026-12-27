@@ -83,7 +83,11 @@
   .d-down{bottom:6px;left:50%;transform:translateX(-50%);width:92px;height:74px;border-radius:20px 20px 40px 40px}
   .d-left{left:6px;top:50%;transform:translateY(-50%);width:74px;height:92px;border-radius:40px 20px 20px 40px}
   .d-right{right:6px;top:50%;transform:translateY(-50%);width:74px;height:92px;border-radius:20px 40px 40px 20px}
-  .d-ok{top:50%;left:50%;transform:translate(-50%,-50%);width:100px;height:100px;border-radius:50%;
+  /* ③ OK 键：必须写成 .dpad .d-ok（优先级 0,2,0 高于 .dpad button 的 0,1,1），
+     否则 background/border 会被 .dpad button{background:transparent} 吃掉 → OK 变透明，
+     下层方向键的蓝色就从 OK 背后透出来，看起来像"高亮盖住了 OK"。
+     OK 必须是实心不透明圆盘，才真的盖得住。 */
+  .dpad .d-ok{top:50%;left:50%;transform:translate(-50%,-50%);width:100px;height:100px;border-radius:50%;
     background:radial-gradient(circle at 36% 30%,#2a2f39,#12151a 75%);border:1px solid #353a45;
     font-size:17px;font-weight:700;color:#e8ecf4;box-shadow:0 4px 10px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.1)}
   /* ④ OK 高亮：整块变蓝、不缩放不位移，盖住下方所有方向键高亮 */
