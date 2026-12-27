@@ -30,9 +30,9 @@
   .conn.off{border-color:var(--accent);color:#9cc0ff;box-shadow:0 0 0 3px rgba(61,123,253,.18)}
   .conn.busy{opacity:.55}
 
-  .toast{position:fixed;left:50%;top:calc(12px + env(safe-area-inset-top));transform:translate(-50%,-70px);
-    background:#232733;border:1px solid var(--line);color:var(--txt);padding:8px 16px;border-radius:999px;
-    font-size:14px;opacity:0;transition:.2s;pointer-events:none;z-index:9;white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis}
+  .toast{position:fixed;left:50%;top:calc(35px + env(safe-area-inset-top));transform:translate(-50%,-70px);
+    background:#232733;border:1px solid var(--line);color:var(--txt);padding:6px 14px;border-radius:999px;
+    font-size:13px;opacity:0;transition:.2s;pointer-events:none;z-index:9;white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis}
   .toast.show{opacity:1;transform:translate(-50%,0)}
   .toast.err{border-color:var(--bad);color:#ffb4ae}
 
@@ -58,20 +58,27 @@
     background:radial-gradient(circle at 35% 30%,#232730,#0d0f13 70%);box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 3px 8px rgba(0,0,0,.45)}
   .mode-label{font-size:11px;line-height:1;color:var(--sub);letter-spacing:.5px;white-space:nowrap}
 
-  /* 方向键 */
-  .dpad{position:relative;width:224px;height:224px;border-radius:50%;margin-top:24px;
+  /* 方向键：四层结构（自下而上）
+     ① 方向键按钮（透明底 + 箭头）   —— .l-dir 层（z-index:1，DOM 在前）
+     ② 方向键高亮（整块蓝色）        —— 按钮的 ::after，压在箭头下面
+     ③ OK 键（深色圆盘 + OK 字）     —— .l-ok 层（z-index:2，DOM 在后）
+     ④ OK 按下高亮（整块蓝色）       —— OK 自己的 ::after / 背景，位于最上层
+     两个包裹层双保险：DOM 顺序 + z-index，方向键高亮永远出不了 .l-dir 层，
+     只能从 OK 圆盘外露出；圆盘 overflow:hidden 再把高亮裁成圆内扇形，不外鼓。 */
+  .dpad{position:relative;width:224px;height:224px;border-radius:50%;margin-top:24px;overflow:hidden;
     background:radial-gradient(circle at 38% 30%,#262a33,#0b0d11 72%);
     border:1px solid #30343d;box-shadow:0 6px 16px rgba(0,0,0,.55), inset 0 2px 4px rgba(255,255,255,.06)}
-  .dpad button{position:absolute;border:none;background:transparent;display:flex;align-items:center;justify-content:center;color:#cfd5e1;transition:background .1s}
-  /* 层级：OK 在上层（z-index:5），方向键在下层（z-index:2）。
-     OK 是直径 100 的圆盘，落在圆盘里的触点和高亮都被它挡住：
-     - 手指点在 OK 圆盘里 → 命中 OK（整块圆形热区）；
-     - 手指点在圆环里 → 命中对应方向键；
-     - 按下方向键时高亮块只从 OK 圆盘外露出，不会和 OK 重叠。 */
-  .dpad button{z-index:2}
-  .dpad .d-ok{z-index:5}
-  /* 按下方向键时整块亮起；伸到圆心那部分被上层 OK 圆盘盖住，所以只会露出圆环 */
-  .dpad .d-up:active,.dpad .d-up.pressed,.dpad .d-down:active,.dpad .d-down.pressed,.dpad .d-left:active,.dpad .d-left.pressed,.dpad .d-right:active,.dpad .d-right.pressed{background-image:linear-gradient(rgba(61,123,253,.42),rgba(61,123,253,.42))!important;border:none!important}
+  .l-dir,.l-ok{position:absolute;top:0;right:0;bottom:0;left:0;pointer-events:none}
+  .l-dir button,.l-ok button{pointer-events:auto}
+  .l-dir{z-index:1}
+  .l-ok{z-index:2}
+  .dpad button{position:absolute;z-index:1;border:none;background:transparent;display:flex;align-items:center;justify-content:center;color:#cfd5e1;transition:background .1s}
+  /* ②④ 高亮层：按钮的 ::after，z-index:-1 落在按钮自身背景之上、箭头/文字之下 */
+  .dpad button::after{content:"";position:absolute;top:0;right:0;bottom:0;left:0;border-radius:inherit;
+    background:var(--accent);opacity:0;transition:opacity .08s;pointer-events:none;z-index:-1}
+  .dpad button:active::after,.dpad button.pressed::after{opacity:1}
+  /* 方向键按钮自身永远透明：蓝色只由 ② 高亮层出，不抢 OK 的层 */
+  .l-dir button:active,.l-dir button.pressed{background:transparent!important;border-color:transparent!important}
   .d-up{top:6px;left:50%;transform:translateX(-50%);width:92px;height:74px;border-radius:40px 40px 20px 20px}
   .d-down{bottom:6px;left:50%;transform:translateX(-50%);width:92px;height:74px;border-radius:20px 20px 40px 40px}
   .d-left{left:6px;top:50%;transform:translateY(-50%);width:74px;height:92px;border-radius:40px 20px 20px 40px}
@@ -79,7 +86,8 @@
   .d-ok{top:50%;left:50%;transform:translate(-50%,-50%);width:100px;height:100px;border-radius:50%;
     background:radial-gradient(circle at 36% 30%,#2a2f39,#12151a 75%);border:1px solid #353a45;
     font-size:17px;font-weight:700;color:#e8ecf4;box-shadow:0 4px 10px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.1)}
-  .d-ok:active{transform:translate(-50%,-50%) scale(.95)!important}
+  /* ④ OK 高亮：整块变蓝、不缩放不位移，盖住下方所有方向键高亮 */
+  .l-ok .d-ok:active,.l-ok .d-ok.pressed{background:var(--accent)!important;border-color:#6ea0ff!important}
 
   /* 返回 / 主页 / 菜单 */
   .row{display:grid;grid-template-columns:repeat(3,60px);gap:24px;justify-content:center}
@@ -122,21 +130,27 @@
       </div>
     </div>
 
-    <!-- 方向键 + 确定 -->
+    <!-- 方向键 + 确定：四层（见样式注释） -->
     <div class="dpad">
-      <button class="d-up" data-key="up" aria-label="上">
-        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg>
-      </button>
-      <button class="d-left" data-key="left" aria-label="左">
-        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>
-      </button>
-      <button class="d-ok" data-key="ok" aria-label="OK">OK</button>
-      <button class="d-right" data-key="right" aria-label="右">
-        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
-      </button>
-      <button class="d-down" data-key="down" aria-label="下">
-        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
-      </button>
+      <!-- ①② 方向键层：透明底按钮（箭头）+ ::after 高亮 -->
+      <div class="l-dir">
+        <button class="d-up" data-key="up" aria-label="上">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg>
+        </button>
+        <button class="d-left" data-key="left" aria-label="左">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>
+        </button>
+        <button class="d-right" data-key="right" aria-label="右">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
+        </button>
+        <button class="d-down" data-key="down" aria-label="下">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+        </button>
+      </div>
+      <!-- ③④ OK 层：OK 键 + 它的高亮（最上层，DOM 在方向键之后） -->
+      <div class="l-ok">
+        <button class="d-ok" data-key="ok" aria-label="OK">OK</button>
+      </div>
     </div>
 
     <!-- 返回 / 主页（原装位置略低居中）/ 菜单 -->
@@ -311,7 +325,7 @@ async function send(name, opts){
   opts = opts || {};
   if (NATIVE) {
     const st = nativeStatus();
-    if (!st.connected) { toast(st.bt ? "还没连上投影仪：点右上角「蓝牙连接」" : "蓝牙未开启：点右上角「蓝牙连接」", true); return false; }
+    if (!st.connected) { toast(st.bt ? "还没连上投影仪：点下方「蓝牙连接」" : "蓝牙未开启：点下方「蓝牙连接」", true); return false; }
     let ok = false;
     try {
       const m = keyMap(name);
@@ -327,12 +341,12 @@ async function send(name, opts){
         ok = window.AndroidRemote.sendKey(name);
       }
     } catch(e) { ok = false; }
-    if (!ok) { toast("蓝牙发送失败（可试点右上角「蓝牙连接」重连）", true); return false; }
+    if (!ok) { toast("蓝牙发送失败（可试点下方「蓝牙连接」重连）", true); return false; }
     if (!opts.silent) toast("已发送：" + (opts.label || LABEL[name] || name));
     buzz();
     return true;
   }
-  if (!svcOk) { toast("服务未连接，点右上角「连接服务」", true); return false; }
+  if (!svcOk) { toast("服务未连接", true); return false; }
   if (!online) { toast("投影仪离线", true); return false; }
   try {
     const r = await fetchT(api("/api/key"), {
@@ -357,7 +371,7 @@ function sendLong(name, label){
   const m = keyMap(name), ms = LONG_HOLD[name] || 800;
   if (NATIVE) {
     const st = nativeStatus();
-    if (!st.connected) { toast(st.bt ? "还没连上投影仪：点右上角「蓝牙连接」" : "蓝牙未开启：点右上角「蓝牙连接」", true); return false; }
+    if (!st.connected) { toast(st.bt ? "还没连上投影仪：点下方「蓝牙连接」" : "蓝牙未开启：点下方「蓝牙连接」", true); return false; }
     let ok = false;
     try {
       try { if (window.AndroidRemote.logTap) window.AndroidRemote.logTap(name + "_long", bindText(m)); } catch(e){}
@@ -370,7 +384,7 @@ function sendLong(name, label){
         ok = window.AndroidRemote.holdBtn(m.btn, ms);
       }
     } catch(e) { ok = false; }
-    if (!ok) { toast("长按发送失败（先点右上角「蓝牙连接」）", true); return false; }
+    if (!ok) { toast("长按发送失败（先点下方「蓝牙连接」）", true); return false; }
     toast(label || "已长按：" + (LABEL[name] || name));
     buzz();
     return true;
