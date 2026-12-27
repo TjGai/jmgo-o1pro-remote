@@ -16,3 +16,6 @@
 - 踩坑：`.d-ok` 必须写 `.dpad .d-ok`（否则被 `.dpad button{background:transparent}` 的更高优先级覆盖，OK 变透明）；按下反馈不要用 `transform:scale`（会瞬移）；方向键不要监听 `pointerleave`（手指微动就收高亮）；Chrome 无头渲染 SVG 按 svg 的 width/height 而非窗口尺寸。
 - 图标：源稿 `preview/icons/b.svg`（遥控器方案），各密度 mipmap + `mipmap-anydpi-v26` 自适应图标。
 - 提示条位置/大小用户表示不在乎（保持现状：标题下方、13px）。
+
+## 后续待办（2026-12-27 暂停更新，未开工）
+- 议题：投影仪恢复出厂（配对清空）且手机没电充不上电时的兜底方案。要点：USB 键鼠直插投影仪；任何安卓机装公开 APK 即遥控器；重置后重配流程（投影仪搜「坚果遥控器」，手机先删旧配对）；重置后首次开机向导需输入设备。可选功能：App 内重新配对向导/配对状态自检、README 增「应急操作」章节。
