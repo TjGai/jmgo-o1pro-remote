@@ -20,9 +20,9 @@
   .wrap{min-height:100%;display:flex;flex-direction:column;align-items:center;
     padding:calc(10px + env(safe-area-inset-top)) 14px calc(14px + env(safe-area-inset-bottom));gap:12px}
 
-  header{width:100%;max-width:400px;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:2px 6px}
+  header{width:100%;display:flex;align-items:center;justify-content:center;padding:2px 6px}
   .title{font-size:15px;font-weight:600;letter-spacing:.5px;white-space:nowrap}
-  .hgroup{display:flex;align-items:center;gap:8px}
+  .hgroup{display:flex;align-items:center;justify-content:center;gap:12px;margin-top:2px}
   .status{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--sub);white-space:nowrap}
   .dot{width:9px;height:9px;border-radius:50%;background:#666;box-shadow:0 0 0 3px rgba(255,255,255,.06)}
   .dot.on{background:var(--ok)} .dot.off{background:var(--bad)}
@@ -62,11 +62,16 @@
   .dpad{position:relative;width:224px;height:224px;border-radius:50%;margin-top:24px;
     background:radial-gradient(circle at 38% 30%,#262a33,#0b0d11 72%);
     border:1px solid #30343d;box-shadow:0 6px 16px rgba(0,0,0,.55), inset 0 2px 4px rgba(255,255,255,.06)}
-  .dpad button{position:absolute;background:transparent;border:none;display:flex;align-items:center;justify-content:center;color:#cfd5e1}
-  /* 方向键的 :active/.pressed 必须保留各自的居中位移，否则会掉到左上角造成反馈错位 */
-  .dpad button:active,.dpad button.pressed{background:rgba(61,123,253,.28)!important;border:none!important}
-  .d-up:active,.d-up.pressed,.d-down:active,.d-down.pressed{transform:translateX(-50%)!important}
-  .d-left:active,.d-left.pressed,.d-right:active,.d-right.pressed{transform:translateY(-50%)!important}
+  .dpad button{position:absolute;border:none;background:transparent;display:flex;align-items:center;justify-content:center;color:#cfd5e1;transition:background .1s}
+  /* 层级：OK 在上层（z-index:5），方向键在下层（z-index:2）。
+     OK 是直径 100 的圆盘，落在圆盘里的触点和高亮都被它挡住：
+     - 手指点在 OK 圆盘里 → 命中 OK（整块圆形热区）；
+     - 手指点在圆环里 → 命中对应方向键；
+     - 按下方向键时高亮块只从 OK 圆盘外露出，不会和 OK 重叠。 */
+  .dpad button{z-index:2}
+  .dpad .d-ok{z-index:5}
+  /* 按下方向键时整块亮起；伸到圆心那部分被上层 OK 圆盘盖住，所以只会露出圆环 */
+  .dpad .d-up.pressed,.dpad .d-down.pressed,.dpad .d-left.pressed,.dpad .d-right.pressed{background-image:linear-gradient(rgba(61,123,253,.42),rgba(61,123,253,.42))!important;border:none!important}
   .d-up{top:6px;left:50%;transform:translateX(-50%);width:92px;height:74px;border-radius:40px 40px 20px 20px}
   .d-down{bottom:6px;left:50%;transform:translateX(-50%);width:92px;height:74px;border-radius:20px 20px 40px 40px}
   .d-left{left:6px;top:50%;transform:translateY(-50%);width:74px;height:92px;border-radius:40px 20px 20px 40px}
@@ -102,10 +107,6 @@
 <div class="wrap">
   <header>
     <div class="title">坚果 O1 Pro 遥控器</div>
-    <div class="hgroup">
-      <div class="status"><span id="dot" class="dot"></span><span id="stext">连接中…</span></div>
-      <button id="connBtn" class="conn" type="button">连接服务</button>
-    </div>
   </header>
 
   <div class="phone">
@@ -170,6 +171,11 @@
       <button data-repeat="focus_up" aria-label="调焦加"><b>+</b></button>
       <button data-repeat="focus_down" aria-label="调焦减"><b>−</b></button>
     </div>
+  </div>
+
+  <div class="hgroup">
+    <div class="status"><span id="dot" class="dot"></span><span id="stext">连接中…</span></div>
+    <button id="connBtn" class="conn" type="button">连接服务</button>
   </div>
 
 
@@ -371,6 +377,16 @@ function sendLong(name, label){
   }
   return send(name, {long:true, label:label});
 }
+
+/* 方向键按下反馈：按下加 .pressed，松手/取消/滑出再收掉（键值仍由通用 click 发送） */
+(function(){
+  document.querySelectorAll(".dpad button[data-key]").forEach(btn => {
+    const on  = () => btn.classList.add("pressed");
+    const off = () => btn.classList.remove("pressed");
+    btn.addEventListener("pointerdown", on);
+    ["pointerup","pointercancel","pointerleave","blur"].forEach(ev => btn.addEventListener(ev, off));
+  });
+})();
 
 /* 普通点按键 */
 let longSuppress = {};
