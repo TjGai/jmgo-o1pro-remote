@@ -13,3 +13,4 @@ apk/
 .env
 logs/
 android/build/
+*.miora
