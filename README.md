@@ -17,7 +17,7 @@
 ## 构建
 
 ```bash
-bash android/build.sh        # 产物 android/build/JMGO-Remote-Android.apk（约 29KB，已签名）
+bash android/build.sh        # 产物 android/build/JMGO-Remote-Android-<版本号>.apk（如 -1.6.5.apk，约 29KB，已签名；版本号取自 AndroidManifest.xml）
 ```
 
 依赖：JDK 11+、Android SDK（`platforms/android-34`、`build-tools/34.0.0`，用 `aapt2`/`d8`/`zipalign`/`apksigner`，不用 Gradle）。
@@ -25,6 +25,8 @@ bash android/build.sh        # 产物 android/build/JMGO-Remote-Android.apk（�
 ## 下载
 
 **最新版 APK 直接在 GitHub Releases 下载**：https://github.com/TjGai/jmgo-o1pro-remote/releases/latest
+
+附件文件名自带版本号，如 `JMGO-Remote-Android-1.6.5.apk`。
 
 ## 安装与连接
 

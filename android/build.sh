@@ -8,7 +8,9 @@ SDK="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
 BT="$SDK/build-tools/34.0.0"
 PLAT="$SDK/platforms/android-34/android.jar"
 KS="keystore/debug.jks"
-OUT="build/JMGO-Remote-Android.apk"
+# 产物文件名带版本号（从 AndroidManifest.xml 读 versionName，如 JMGO-Remote-Android-1.6.5.apk）
+VER="$(grep -o 'android:versionName="[^"]*"' AndroidManifest.xml | head -1 | sed 's/.*="\(.*\)"/\1/')"
+OUT="build/JMGO-Remote-Android-${VER}.apk"
 
 rm -rf build
 mkdir -p build/gen build/classes build/dex build/apk
