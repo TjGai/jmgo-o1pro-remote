@@ -1,6 +1,6 @@
 # 坚果 O1 Pro 免登录遥控器 · 安卓手机版
 
-不登录任何账号、不依赖官方云端。**只保留手机版**：装一个 APK，手机直接当蓝牙 HID 遥控器连投影仪，**不走 WiFi、不需要电脑、不需要后端服务、不需要 Docker**。
+不登录任何账号、不依赖官方云端。**只保留安卓手机版**：装一个 APK，手机直接当蓝牙 HID 遥控器连投影仪，**不走 WiFi、不需要电脑、不需要后端服务、不需要 Docker**。
 
 ## 目录
 
@@ -22,6 +22,10 @@ bash android/build.sh        # 产物 android/build/JMGO-Remote-Android.apk（�
 
 依赖：JDK 11+、Android SDK（`platforms/android-34`、`build-tools/34.0.0`，用 `aapt2`/`d8`/`zipalign`/`apksigner`，不用 Gradle）。
 
+## 下载
+
+**最新版 APK 直接在 GitHub Releases 下载**：https://github.com/TjGai/jmgo-o1pro-remote/releases/latest
+
 ## 安装与连接
 
 安装后：打开 App → 右上角「蓝牙连接」→ 允许手机被附近设备发现（此时手机蓝牙名会临时显示为「坚果遥控器」）→ **在投影仪**「设置 → 蓝牙」里搜索「坚果遥控器」并连接 → 顶部显示「蓝牙已连接」即可按键。
@@ -40,7 +44,8 @@ bash android/build.sh        # 产物 android/build/JMGO-Remote-Android.apk（�
 - v1.2.0-debug：语音键改为静默发送 Consumer 0x221，删除外放唤醒词
 - v1.3.0-debug：语音键改「按住说话」手机话筒录音
 - v1.4.0-debug：修语音键松手误触（去 pointerleave）
-- **v1.5.0（本版）**：去掉语音按钮、按住说话录音、录制权限与调试录入面板；只保留手机版（删网页版/后端/Docker）
+- v1.5.0：去掉语音按钮、按住说话录音、录制权限与调试录入面板；只保留手机版（删网页版/后端/Docker）
+- **v1.6.0（本版）**：界面去掉底部全部说明文字，只保留遥控器上的「调焦」二字；画面锁定竖屏不旋转；调焦键上移避让方向键；模式切换/关机不再弹中文提示
 
 ## 边界
 

@@ -94,7 +94,6 @@
   .side-focus b{font-size:22px;font-weight:500;line-height:1}
   .side-tag{position:absolute;right:9px;top:2px;width:40px;text-align:center;font-size:10px;letter-spacing:1px;color:var(--sub)}
 
-  .hint{max-width:400px;text-align:center;font-size:12px;line-height:1.7;color:var(--sub);padding:0 8px}
 </style>
 </head>
 <body>
@@ -172,7 +171,7 @@
     </div>
   </div>
 
-  <p class="hint">顶部「模式切换/关机」：短按切主题；<b>长按 0.8 秒</b>弹关机确认菜单（约 15 秒倒计时，按「确定」立即关机、按「返回」取消）。<br>机身右侧内是调焦 + / −，音量和调焦都支持按住连发。<br>连不上时点右上角「连接服务」重试。</p>
+
 </div>
 <div id="toast" class="toast"></div>
 
@@ -259,11 +258,6 @@ function paint(){
     connBtn.classList.toggle("off", !(svcOk && online));
     connBtn.classList.remove("busy");
     connBtn.textContent = "蓝牙连接";
-    const dg = $("#diag");
-    if (dg) dg.textContent = "HID注册:" + (st.registered ? "是" : "否")
-      + " · 本机蓝牙名:" + (st.name || "-")
-      + " · 已配对:" + (st.bonded || "无")
-      + (st.msg ? " · " + st.msg : "");
     return;
   }
   dotEl.className = "dot " + (svcOk && online ? "on" : "off");
@@ -475,16 +469,6 @@ connBtn.addEventListener("click", () => {
   }
   probe(true);
 });
-
-/* 安卓 App 内替换提示文案（网页版仍保留原提示） */
-if (NATIVE) {
-  const d = document.createElement("div");
-  d.id = "diag";
-  d.style.cssText = "max-width:420px;margin:0 auto 14px;padding:6px 10px;border-radius:8px;background:rgba(255,255,255,.06);color:#8b93a7;font-size:11px;line-height:1.6;word-break:break-all;text-align:center;";
-  document.body.insertBefore(d, toastEl);
-  const h = document.querySelector(".hint");
-  if (h) h.innerHTML = '<b>连接方向（关键）</b>：手机当「遥控器」，要由<b>投影仪来连手机</b>，别在手机系统蓝牙里连投影仪（那样只会连成播放设备，发不了按键）。<br>步骤：点右上角「<b>蓝牙连接</b>」→ 手机弹出权限/「允许被附近设备发现」都选允许 → 在投影仪「<b>设置 → 蓝牙</b>」里搜索并连接「<b>坚果遥控器</b>」→ 左上角变绿即成功。连上后所有按键直接走蓝牙（<b>不需要电脑、不需要 WiFi</b>）。<br><b>⚠️ 配对和连接期间手机要停在本 App 界面（已自动保持亮屏），锁屏/切走/划掉 App 会让 HID 失效，投影仪就只会把手机当音箱连（显示已连接但发不了按键）。</b><br>语音键：点一下=发语音键（Consumer 0x221），然后直接对着投影仪说「坚果坚果 + 指令」。<br>长按副功能：<b>主页 0.75 秒</b>=多任务切换/关闭画面；<b>设置 0.95 秒</b>=自动对焦；<b>模式切换 0.65 秒</b>=弹关机确认菜单。音量和调焦支持按住连发。';
-}
 
 /* 调试录入面板（「录入」悬浮按钮 + 候选码试发）已移除：所有按键映射已实测确认，不再需要 */
 
