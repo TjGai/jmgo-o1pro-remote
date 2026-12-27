@@ -45,7 +45,7 @@
 
   button{font:inherit;color:var(--txt);border:1px solid var(--line);background:var(--key);
     cursor:pointer;transition:transform .06s,background .12s,border-color .12s;padding:0}
-  button:active,.pressed{background:var(--accent)!important;border-color:#6ea0ff!important;transform:scale(.95)}
+  button:active,.pressed{background:var(--accent)!important;border-color:#6ea0ff!important}
   button:disabled{opacity:.35}
   svg{display:block;pointer-events:none}
 
@@ -71,7 +71,7 @@
   .dpad button{z-index:2}
   .dpad .d-ok{z-index:5}
   /* 按下方向键时整块亮起；伸到圆心那部分被上层 OK 圆盘盖住，所以只会露出圆环 */
-  .dpad .d-up.pressed,.dpad .d-down.pressed,.dpad .d-left.pressed,.dpad .d-right.pressed{background-image:linear-gradient(rgba(61,123,253,.42),rgba(61,123,253,.42))!important;border:none!important}
+  .dpad .d-up:active,.dpad .d-up.pressed,.dpad .d-down:active,.dpad .d-down.pressed,.dpad .d-left:active,.dpad .d-left.pressed,.dpad .d-right:active,.dpad .d-right.pressed{background-image:linear-gradient(rgba(61,123,253,.42),rgba(61,123,253,.42))!important;border:none!important}
   .d-up{top:6px;left:50%;transform:translateX(-50%);width:92px;height:74px;border-radius:40px 40px 20px 20px}
   .d-down{bottom:6px;left:50%;transform:translateX(-50%);width:92px;height:74px;border-radius:20px 20px 40px 40px}
   .d-left{left:6px;top:50%;transform:translateY(-50%);width:74px;height:92px;border-radius:40px 20px 20px 40px}
@@ -378,13 +378,13 @@ function sendLong(name, label){
   return send(name, {long:true, label:label});
 }
 
-/* 方向键按下反馈：按下加 .pressed，松手/取消/滑出再收掉（键值仍由通用 click 发送） */
+/* 方向键按下反馈：按下加 .pressed，松手/取消才收掉（不监听 pointerleave——手指在按钮内轻微移动就会触发，导致高亮闪一下消失） */
 (function(){
   document.querySelectorAll(".dpad button[data-key]").forEach(btn => {
     const on  = () => btn.classList.add("pressed");
     const off = () => btn.classList.remove("pressed");
     btn.addEventListener("pointerdown", on);
-    ["pointerup","pointercancel","pointerleave","blur"].forEach(ev => btn.addEventListener(ev, off));
+    ["pointerup","pointercancel","blur"].forEach(ev => btn.addEventListener(ev, off));
   });
 })();
 
