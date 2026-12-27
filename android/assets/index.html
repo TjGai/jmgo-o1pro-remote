@@ -63,7 +63,10 @@
     background:radial-gradient(circle at 38% 30%,#262a33,#0b0d11 72%);
     border:1px solid #30343d;box-shadow:0 6px 16px rgba(0,0,0,.55), inset 0 2px 4px rgba(255,255,255,.06)}
   .dpad button{position:absolute;background:transparent;border:none;display:flex;align-items:center;justify-content:center;color:#cfd5e1}
-  .dpad button:active,.dpad button.pressed{background:rgba(61,123,253,.28)!important;border:none!important;transform:none}
+  /* 方向键的 :active/.pressed 必须保留各自的居中位移，否则会掉到左上角造成反馈错位 */
+  .dpad button:active,.dpad button.pressed{background:rgba(61,123,253,.28)!important;border:none!important}
+  .d-up:active,.d-up.pressed,.d-down:active,.d-down.pressed{transform:translateX(-50%)!important}
+  .d-left:active,.d-left.pressed,.d-right:active,.d-right.pressed{transform:translateY(-50%)!important}
   .d-up{top:6px;left:50%;transform:translateX(-50%);width:92px;height:74px;border-radius:40px 40px 20px 20px}
   .d-down{bottom:6px;left:50%;transform:translateX(-50%);width:92px;height:74px;border-radius:20px 20px 40px 40px}
   .d-left{left:6px;top:50%;transform:translateY(-50%);width:74px;height:92px;border-radius:40px 20px 20px 40px}
@@ -92,7 +95,6 @@
     background:linear-gradient(180deg,#2a2e37,#14171c);border:1px solid #4a4f5b;
     box-shadow:2px 2px 6px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.12);color:#dfe4ee}
   .side-focus b{font-size:22px;font-weight:500;line-height:1}
-  .side-tag{position:absolute;right:9px;top:2px;width:40px;text-align:center;font-size:10px;letter-spacing:1px;color:var(--sub)}
 
 </style>
 </head>
@@ -127,7 +129,7 @@
       <button class="d-left" data-key="left" aria-label="左">
         <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>
       </button>
-      <button class="d-ok" data-key="ok" aria-label="确定">确定</button>
+      <button class="d-ok" data-key="ok" aria-label="OK">OK</button>
       <button class="d-right" data-key="right" aria-label="右">
         <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
       </button>
@@ -164,7 +166,6 @@
     </div>
 
     <!-- 机身右侧内：调焦 + / − -->
-    <div class="side-tag">调焦</div>
     <div class="side-focus">
       <button data-repeat="focus_up" aria-label="调焦加"><b>+</b></button>
       <button data-repeat="focus_down" aria-label="调焦减"><b>−</b></button>
