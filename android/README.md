@@ -35,7 +35,7 @@ android/
 
 ```bash
 bash android/build.sh
-# 产物：android/build/JMGO-Remote-Android.apk（约 41 KB，v1.1.0-debug）
+# 产物：android/build/JMGO-Remote-Android-<版本号>.apk（如 JMGO-Remote-Android-1.6.5.apk，约 29 KB）
 ```
 
 `*.apk` 在 `.gitignore` 里，不入库；随时可用脚本重建。
@@ -46,7 +46,7 @@ bash android/build.sh
 > 千万不要用手机系统蓝牙去连投影仪——手机扫到的投影仪是「播放设备（A2DP 音箱）」，连上只能放歌，发不了按键。
 > 手机 App 一旦打开并注册成功，会把本机蓝牙名临时改成「**坚果遥控器**」（退出 App 自动改回），投影仪搜索时按这个名字找。
 
-1. 把 `android/build/JMGO-Remote-Android.apk` 传到手机安装（允许安装未知来源应用）。
+1. 把 `android/build/JMGO-Remote-Android-<版本号>.apk` 传到手机安装（允许安装未知来源应用）。
 2. **先清掉旧配对**：如果之前在手机系统蓝牙里连过投影仪，请两边都解除配对
    （手机：设置 → 蓝牙 → 坚果投影仪 → 取消配对；投影仪：蓝牙列表 → 手机名 → 取消配对/忽略）。
 3. 打开 App，授予「附近设备」权限（`BLUETOOTH_CONNECT` / `BLUETOOTH_ADVERTISE`）。
